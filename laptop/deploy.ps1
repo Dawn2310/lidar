@@ -3,6 +3,7 @@
 #   ... -Camera csi        read the CSI camera directly (lower latency)
 #   ... -Check             only run the setup check (and build the GPU engine)
 #   ... -Full              also resend the model even if the car already has it
+#   ... -Config experiments/max_speed_1.4.json   run with an experiment config on top
 param(
     [string]$Jetson = '10.3.94.32',
     [ValidatePattern('^[a-z_][a-z0-9_-]*$')]
@@ -10,7 +11,9 @@ param(
     [ValidateSet('', 'ros', 'csi')]
     [string]$Camera = '',
     [switch]$Check,
-    [switch]$Full
+    [switch]$Full,
+    [ValidatePattern('^$|^[A-Za-z0-9_./-]+\.json$')]
+    [string]$Config = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,7 +55,11 @@ try {
     if ($Check) {
         $run = 'bash $d/setup_check.sh --build'
     } else {
-        $run = 'bash $d/start.sh' + $(if ($Camera) { " --camera $Camera" } else { '' })
+        $run = 'bash $d/start.sh' + $(if ($Camera) { " --camera $Camera" } else { '' }) +
+               $(if ($Config) { " --config `$d/$Config" } else { '' })
+        if ($Config -and -not (Test-Path -LiteralPath (Join-Path $car $Config))) {
+            throw "Khong co file cau hinh thu nghiem: car\$Config"
+        }
     }
     Write-Host 'Khoi dong tren Jetson. Mo duong link "Bang dieu khien" in ben duoi. Ctrl+C de dung xe va thoat.'
     & ssh.exe -tt -o ConnectTimeout=6 $destination ($install + $run)

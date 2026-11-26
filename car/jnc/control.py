@@ -70,6 +70,9 @@ class DriveController(object):
         self.reason = "Chưa bắt đầu"
         self.preview = None          # optional callable(path_vehicle) -> speed limit
         self._reset_motion()
+        # A speed saved during an experiment with a higher limit must not
+        # carry over to a run with the normal limit.
+        self.set_limits(v_max=control["v_max"])
 
     # -- user commands -------------------------------------------------------------
     @property
