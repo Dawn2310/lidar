@@ -1,0 +1,49 @@
+device cuda | train 210 | val 26 | test 36
+epoch   1 | loss 0.9465 | val IoU 0.4198 | boundary F1 0.1257 *
+epoch   2 | loss 0.5154 | val IoU 0.4074 | boundary F1 0.1428 *
+epoch   3 | loss 0.3606 | val IoU 0.8877 | boundary F1 0.5969 *
+epoch   4 | loss 0.2378 | val IoU 0.9882 | boundary F1 0.9842 *
+epoch   5 | loss 0.1506 | val IoU 0.9917 | boundary F1 0.9934 *
+epoch   6 | loss 0.1037 | val IoU 0.9922 | boundary F1 0.9968 *
+epoch   7 | loss 0.0810 | val IoU 0.9924 | boundary F1 0.9961 *
+epoch   8 | loss 0.0881 | val IoU 0.9929 | boundary F1 0.9951 *
+epoch   9 | loss 0.0653 | val IoU 0.9927 | boundary F1 0.9916 *
+epoch  10 | loss 0.0539 | val IoU 0.9929 | boundary F1 0.9954 *
+epoch  11 | loss 0.0508 | val IoU 0.9931 | boundary F1 0.9961 *
+epoch  12 | loss 0.0485 | val IoU 0.9929 | boundary F1 0.9948 *
+epoch  13 | loss 0.0477 | val IoU 0.9930 | boundary F1 0.9956 *
+epoch  14 | loss 0.0452 | val IoU 0.9932 | boundary F1 0.9962 *
+epoch  15 | loss 0.0436 | val IoU 0.9931 | boundary F1 0.9951 *
+epoch  16 | loss 0.0429 | val IoU 0.9933 | boundary F1 0.9959 *
+epoch  17 | loss 0.0403 | val IoU 0.9934 | boundary F1 0.9965 *
+epoch  18 | loss 0.0416 | val IoU 0.9934 | boundary F1 0.9964 *
+epoch  19 | loss 0.0455 | val IoU 0.9934 | boundary F1 0.9963 *
+epoch  20 | loss 0.0411 | val IoU 0.9933 | boundary F1 0.9962 *
+epoch  21 | loss 0.0400 | val IoU 0.9936 | boundary F1 0.9984 *
+epoch  22 | loss 0.0400 | val IoU 0.9935 | boundary F1 0.9975 *
+epoch  23 | loss 0.0409 | val IoU 0.9937 | boundary F1 0.9987 *
+epoch  24 | loss 0.0407 | val IoU 0.9937 | boundary F1 0.9981 *
+epoch  25 | loss 0.0381 | val IoU 0.9938 | boundary F1 0.9984 *
+epoch  26 | loss 0.0374 | val IoU 0.9939 | boundary F1 0.9985 *
+epoch  27 | loss 0.0373 | val IoU 0.9939 | boundary F1 0.9986 *
+epoch  28 | loss 0.0374 | val IoU 0.9938 | boundary F1 0.9980 *
+epoch  29 | loss 0.0382 | val IoU 0.9939 | boundary F1 0.9985 *
+epoch  30 | loss 0.0376 | val IoU 0.9940 | boundary F1 0.9988 *
+epoch  31 | loss 0.0375 | val IoU 0.9940 | boundary F1 0.9989 *
+epoch  32 | loss 0.0368 | val IoU 0.9940 | boundary F1 0.9989 *
+epoch  33 | loss 0.0366 | val IoU 0.9940 | boundary F1 0.9988 *
+epoch  34 | loss 0.0363 | val IoU 0.9940 | boundary F1 0.9989 *
+epoch  35 | loss 0.0374 | val IoU 0.9941 | boundary F1 0.9989 *
+epoch  36 | loss 0.0364 | val IoU 0.9941 | boundary F1 0.9989 *
+epoch  37 | loss 0.0363 | val IoU 0.9941 | boundary F1 0.9989 *
+epoch  38 | loss 0.0366 | val IoU 0.9941 | boundary F1 0.9989 *
+epoch  39 | loss 0.0362 | val IoU 0.9941 | boundary F1 0.9985 *
+epoch  40 | loss 0.0362 | val IoU 0.9941 | boundary F1 0.9987 *
+epoch  41 | loss 0.0359 | val IoU 0.9942 | boundary F1 0.9987 *
+epoch  42 | loss 0.0357 | val IoU 0.9942 | boundary F1 0.9987 *
+epoch  43 | loss 0.0355 | val IoU 0.9942 | boundary F1 0.9989 *
+epoch  44 | loss 0.0360 | val IoU 0.9942 | boundary F1 0.9989 *
+epoch  45 | loss 0.0359 | val IoU 0.9942 | boundary F1 0.9989 *
+test IoU 0.9888 | boundary F1 0.9723 | best epoch 45
+export check {'onnxruntime_max_diff': 1.4483928680419922e-05, 'opencv_dnn_max_diff': 5.745887756347656e-05}
+saved runs\final

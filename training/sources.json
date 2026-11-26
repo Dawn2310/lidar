@@ -1,0 +1,15 @@
+{
+  "comment": "Each capture is a folder of camera frames plus a CVAT 1.1 export (zip or annotations.xml) with polygons labelled 'road'. Paths are relative to this file.",
+  "captures": [
+    {
+      "name": "s1",
+      "images": "../../dataset/raw/20261125_154941_087461_cua-trai-lech/images",
+      "labels": "../../dataset_label/jetracer-road-v1.zip"
+    },
+    {
+      "name": "s2",
+      "images": "../../dataset/v2/raw/20261125_174046_936535_v2-01/images",
+      "labels": "../../dataset_label/v2.zip"
+    }
+  ]
+}
