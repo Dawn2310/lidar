@@ -6,7 +6,7 @@
   };
   const LIMITS = {
     max: 'Tốc độ tối đa', curve: 'Cua phía trước', visible: 'Tầm nhìn', steer: 'Góc lái',
-    lap: 'Bản đồ vòng', blind: 'Mất làn tạm thời', short_view: 'Tầm nhìn ngắn',
+    lap: 'Bản đồ vòng', blind: 'Mất làn tạm thời', short_view: 'Tầm nhìn ngắn', edge: 'Gần vạch (vùng đệm)',
   };
   let key = '';
   try {
@@ -48,7 +48,8 @@
     $('s-meas').textContent = s.odom_ok ? fmt(s.speed_meas, 2, ' m/s') : 'không có';
     $('s-steer').textContent = fmt(s.steer_cmd * 180 / Math.PI, 1, '°');
     $('s-limit').textContent = s.running ? (LIMITS[s.limit] || '—') : '—';
-    $('s-err').textContent = s.lane_error_m === null ? '—' : fmt(s.lane_error_m * 100, 1, ' cm');
+    $('s-err').textContent = (s.lane_error_m === null ? '—' : fmt(Math.abs(s.lane_error_m) * 100, 1, ' cm')) +
+      ' / ' + (s.clearance_m === null || s.clearance_m === undefined ? '—' : fmt(s.clearance_m * 100, 1, ' cm'));
     $('s-seen').textContent = fmt(s.seen_ahead_m, 2, ' m');
     const p = s.perception;
     $('s-fps').textContent = fmt(p.fps, 0, ' fps') + ' · GPU ' + fmt(p.infer_ms, 0, ' ms') +
@@ -62,7 +63,9 @@
       $('vmax').value = s.settings.v_max;
       $('alat').value = s.settings.a_lat;
       $('dead').value = s.settings.deadman_s;
+      $('margin').value = Math.round((s.settings.edge_margin_m || 0) * 100);
     }
+    $('margin-v').textContent = +$('margin').value ? $('margin').value + ' cm' : 'tắt';
     $('vmax-v').textContent = fmt(+$('vmax').value, 2, ' m/s');
     $('alat-v').textContent = fmt(+$('alat').value, 1, ' m/s²');
     $('dead-v').textContent = +$('dead').value ? fmt(+$('dead').value, 1, ' s') : 'tắt';
@@ -139,10 +142,11 @@
   document.addEventListener('keydown', e => {
     if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') { e.preventDefault(); stop(); }
   });
-  for (const id of ['vmax', 'alat', 'dead']) $(id).oninput = () => { dirty = true; render(); };
+  for (const id of ['vmax', 'alat', 'dead', 'margin']) $(id).oninput = () => { dirty = true; render(); };
   $('apply').onclick = async () => {
     try {
-      await post('/api/settings', {v_max: +$('vmax').value, a_lat: +$('alat').value, deadman_s: +$('dead').value});
+      await post('/api/settings', {v_max: +$('vmax').value, a_lat: +$('alat').value, deadman_s: +$('dead').value,
+                                   edge_margin_m: +$('margin').value / 100});
       dirty = false; note('note', 'Đã lưu cài đặt.');
     } catch (e) { note('note', e.message, true); }
   };

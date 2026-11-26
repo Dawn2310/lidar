@@ -68,24 +68,30 @@ class DriveController(object):
         self.steer_gain = float(vehicle.get("steer_gain", 1.0))
         self.adapt_gain = bool(control.get("adapt_steer_gain", True))
         self.gain_time = float(control.get("steer_gain_time_s", 4.0))
+        # Buffer between the wheels and the painted line (0 = off, as in `final`).
+        self.edge_margin = 0.0
+        self.car_half_width = float(vehicle.get("car_half_width_m", 0.09))
+        self.lane_width = float(vehicle.get("lane_width_m", 0.5))
         self.running = False
         self.reason = "Chưa bắt đầu"
         self.preview = None          # optional callable(path_vehicle) -> speed limit
         self._reset_motion()
         # A speed saved during an experiment with a higher limit must not
         # carry over to a run with the normal limit.
-        self.set_limits(v_max=control["v_max"])
+        self.set_limits(v_max=control["v_max"], edge_margin=control.get("edge_margin_m", 0.0))
 
     # -- user commands -------------------------------------------------------------
     @property
     def v_max(self):
         return self.planner.v_max
 
-    def set_limits(self, v_max=None, a_lat=None):
+    def set_limits(self, v_max=None, a_lat=None, edge_margin=None):
         if v_max is not None:
             self.planner.v_max = max(0.0, min(float(v_max), self.max_speed_limit))
         if a_lat is not None:
             self.planner.a_lat = max(0.1, min(float(a_lat), 4.0))
+        if edge_margin is not None:
+            self.edge_margin = max(0.0, min(float(edge_margin), 0.08))
 
     def start(self):
         self.running = True
@@ -245,12 +251,27 @@ class DriveController(object):
                 ld = max(self.pursuit.ld_min, min(ld, self.tight_lookahead / near.max()))
         target = self.pursuit.target(path_v, ld)
         kappa = self.pursuit.curvature(target)
+        # Buffer to the painted line: wheel clearance from the remembered lane.
+        intrusion = 0.0
+        error = info.get("lane_error")
+        if error is not None:
+            width = (self.quality or {}).get("lane_width_m") or self.lane_width
+            clearance = 0.5 * width - self.car_half_width - abs(error)
+            info["clearance"] = clearance
+            if self.edge_margin > 0 and clearance < self.edge_margin:
+                depth = self.edge_margin - clearance
+                intrusion = min(1.0, depth / self.edge_margin)
+                # Gentle push back towards the centre (at most about 3 degrees).
+                kappa -= math.copysign(min(0.25, 6.0 * depth), error)
         # Command the tyre angle that gives the wanted curvature on the real car.
         steer_target = self.pursuit.steering(kappa / self.steer_gain)
         limits = {"max": self.planner.v_max,
                   "visible" if plan.get("v_stop", 9) <= plan["v"] + 1e-6 else "curve": plan["v"]}
         if abs(kappa) > 1e-3:
             limits["steer"] = math.sqrt(self.planner.a_lat / abs(kappa))
+        if intrusion > 0:
+            # Slow down smoothly the deeper the wheels are inside the buffer.
+            limits["edge"] = 0.3 + (1.0 - intrusion) * max(0.0, self.planner.v_max - 0.3)
         mode = "DRIVE"
         if preview is not None:
             limits["lap"] = preview["v"]
