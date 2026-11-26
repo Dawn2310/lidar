@@ -79,7 +79,7 @@ class SpeedPlanner(object):
     """
 
     def __init__(self, v_max=0.6, a_lat=0.9, a_brake=1.2, v_creep=0.12, stop_margin=0.10,
-                 kappa_limit=3.0, step=0.03, v_tight=0.45):
+                 kappa_limit=3.0, step=0.03, v_tight=0.45, reserve_start=0.5, reserve_full=0.75):
         self.v_max = v_max
         self.a_lat = a_lat
         self.a_brake = a_brake
@@ -88,6 +88,8 @@ class SpeedPlanner(object):
         self.kappa_limit = kappa_limit      # tightest curvature the steering can reach
         self.step = step
         self.v_tight = v_tight
+        self.reserve_start = reserve_start    # fraction of steering capacity
+        self.reserve_full = reserve_full
 
     def plan(self, path, extra_distance=0.0):
         """``path`` is in the current vehicle frame. ``extra_distance`` extends
@@ -100,9 +102,10 @@ class SpeedPlanner(object):
         # A bend tighter than the steering allows is driven at the steering limit.
         k = np.clip(np.abs(kappa), 1e-3, self.kappa_limit)
         v_curve = np.sqrt(self.a_lat / k)
-        # Keep steering in reserve for corrections: from half the steering
-        # capacity on, blend towards v_tight, reached at three quarters.
-        tight = np.clip((k / self.kappa_limit - 0.5) / 0.25, 0.0, 1.0)
+        # Keep steering in reserve for corrections: from reserve_start of the
+        # steering capacity on, blend towards v_tight, reached at reserve_full.
+        span = max(1e-3, self.reserve_full - self.reserve_start)
+        tight = np.clip((k / self.kappa_limit - self.reserve_start) / span, 0.0, 1.0)
         v_curve = np.minimum(v_curve, (1 - tight) * v_curve + tight * self.v_tight)
         reach = np.sqrt(v_curve ** 2 + 2.0 * self.a_brake * s)
         i = int(np.argmin(reach))

@@ -41,7 +41,9 @@ class DriveController(object):
         self.planner = SpeedPlanner(
             v_max=control["v_max"], a_lat=control["a_lat"], a_brake=control["a_brake"],
             v_creep=control["v_creep"], kappa_limit=self.kappa_steer_max,
-            v_tight=control.get("v_tight", 0.45))
+            v_tight=control.get("v_tight", 0.45),
+            reserve_start=control.get("steer_reserve_start", 0.5),
+            reserve_full=control.get("steer_reserve_full", 0.75))
         self.max_speed_limit = vehicle["max_speed"]
         self.steer_tau = vehicle["steer_time_constant_s"]
         self.delay = control["actuator_delay_s"]
