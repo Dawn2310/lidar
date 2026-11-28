@@ -2,6 +2,14 @@
 
 Chương trình tự lái cho **Waveshare JetRacer ROS AI Kit** (Jetson Nano, ROS Melodic, lái Ackermann) trên sa bàn đường đen viền trắng. Viết mới hoàn toàn, không dùng lại logic của `jetracer_v1`. Dự án cũ chỉ đóng góp ảnh và nhãn đã gán.
 
+## Xe chính và bản thử
+
+Mở [bảng điều khiển chính](http://10.3.72.103:8090/) hoặc nhấp đúp `chay_xe.bat`. Khi phiên đã chạy, tệp này mở lại bảng điều khiển. Khi cần khởi động xe chính, nó dùng camera CSI và `experiments/race.json`. Tag Git `jetson-8090-20261128` lưu mốc mã đã đối chiếu với xe. Lệnh `git show jetson-8090-20261128 --no-patch` hiển thị cả thông số lái và hiệu chuẩn tại mốc đó.
+
+Để thử cách bám tâm và phanh mới, dừng xe rồi kết thúc phiên 8090 bằng Ctrl+C trong terminal đang chạy xe. Nhấp đúp `trial_8091/chay_thu.bat`, đợi terminal báo sẵn sàng rồi mở [bảng điều khiển thử](http://10.3.72.103:8091/). Xe chờ nút **Chạy**. Cổng 8091 dùng bản mã riêng tại `~/jetson_trials/lane-8091/car` và lưu cài đặt trong `trial_8091/state` bên cạnh thư mục đó. Lần chạy đầu sao chép hiệu chuẩn camera từ xe chính. Khi thử xong, dừng xe, nhấn Ctrl+C trong terminal 8091 rồi mở `chay_xe.bat` để trở về bản chính.
+
+Để dựng lại bản thử trên cùng xe từ laptop, chạy `ssh jetson@10.3.72.103 "mkdir -p ~/jetson_trials/lane-8091"` rồi `scp -r car trial_8091 jetson@10.3.72.103:jetson_trials/lane-8091/` từ thư mục dự án khi phiên thử đã kết thúc.
+
 ## Cách xe lái
 
 ```
@@ -39,7 +47,7 @@ tests/      unit test: python -m pytest
 Laptop và Jetson phải cùng mạng. Trong PowerShell ở thư mục `Jetson Nano Claude`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File laptop\deploy.ps1 -Jetson 10.3.94.32 -Check
+powershell -ExecutionPolicy Bypass -File laptop\deploy.ps1 -Jetson 10.3.72.103 -Check
 ```
 
 Lệnh này chép thư mục `car` lên `~/jetson_nano_claude`, kiểm tra Python 3, OpenCV, rospy, TensorRT và cổng khung xe, rồi tạo TensorRT engine (lần đầu mất 1–3 phút). Engine được lưu ở `~/.cache/jetson_nano_claude`, nên các lần sau không phải tạo lại.
@@ -52,12 +60,12 @@ Lệnh này chép thư mục `car` lên `~/jetson_nano_claude`, kiểm tra Pytho
 ## 2. Chạy
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File laptop\deploy.ps1 -Jetson 10.3.94.32
+.\chay_xe.bat
 ```
 
-Terminal in ra dòng `Bảng điều khiển: http://<IP>:8090/#key=…`. Mở **đúng đường link đó**: phần `#key` là khoá điều khiển của phiên. Không có khoá thì chỉ xem được. Xe luôn khởi động ở trạng thái đứng yên. Nhấn Ctrl+C trong terminal để dừng xe và thoát.
+Xe luôn khởi động ở trạng thái đứng yên. Khi bật `server.require_key`, terminal in thêm khoá điều khiển ở cuối đường link. Nhấn Ctrl+C trong terminal khởi động xe để dừng và thoát.
 
-Thêm `-Camera csi` để đọc camera trực tiếp qua GStreamer (trễ thấp hơn) thay cho node ROS `/csi_cam_0`. Trước khi dùng, kiểm tra ảnh trên bảng điều khiển có cùng góc nhìn với ảnh lúc train không.
+Cấu hình xe chính dùng CSI qua GStreamer. Có thể chỉ định nguồn khác qua tham số `-Camera` của `laptop/deploy.ps1`.
 
 ### Hiệu chuẩn camera (bắt buộc, làm lại khi đổi góc camera)
 
@@ -70,7 +78,7 @@ Từ cùng một khung hình, chương trình làm ba việc: tìm 4 góc tờ g
 
 ### Cài đặt trên bảng điều khiển
 
-- **Tốc độ tối đa**: giới hạn trên đoạn thẳng (khung xe tối đa 1,2 m/s).
+- **Tốc độ tối đa** giới hạn lệnh trên đoạn thẳng. Phiên chính dùng trần 1,4 m/s. Encoder báo tốc độ xe đạt được.
 - **Gia tốc ngang**: nút chính để chạy nhanh hơn trong cua. Bắt đầu với 0,9 m/s², tăng dần 0,2 mỗi lượt.
 - **Dừng khi mất kết nối**: nếu trình duyệt im lặng quá số giây này, xe dừng. Đặt 0 để tắt, ví dụ khi thi đấu không cần laptop.
 - Phím **cách** dừng xe ngay.
@@ -88,7 +96,7 @@ Hệ số tay lái (`steer_gain`) xe tự học khi ôm cua và lưu lại giữ
 ## 3. Thu ảnh và train lại
 
 ```powershell
-python laptop\capture.py --jetson 10.3.94.32 --lap cua-u-1     # xe đang chạy chương trình, đẩy xe bằng tay
+python laptop\capture.py --jetson 10.3.72.103 --lap cua-u-1     # xe đang chạy chương trình, đẩy xe bằng tay
 ```
 
 Gán nhãn trên CVAT bằng polygon tên `road`, xuất theo định dạng CVAT 1.1, rồi thêm thư mục ảnh và file nhãn vào `training/sources.json`.
@@ -135,9 +143,9 @@ Mô hình cũ được train trên cách chia khác, nên có thể đã thấy 
 | Độ trễ ảnh 0,15 s | 16–17 s | không |
 | Tay lái yếu 18% (chưa hiệu chỉnh) | 19–20 s | 2,2 cm trong 2,7 s |
 
-## Chưa kiểm chứng trên xe thật
+## Ghi chú kiểm tra phần cứng
 
-Code chưa chạy trên Jetson. Những điểm sau cần xác nhận ở lần chạy đầu:
+Ngày 28/11/2026, xe chính báo TensorRT, khung xe và odometry đang hoạt động. Khi chuyển sang xe mới, kiểm tra các mục sau.
 
 - TensorRT engine và đường gọi CUDA qua ctypes trên JetPack 4. Chạy `-Check` để xem thời gian mỗi khung.
 - rospy trên Python 3 của image Waveshare.

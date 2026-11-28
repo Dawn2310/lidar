@@ -1,0 +1,28 @@
+{
+  "vehicle": {
+    "max_speed": 1.4,
+    "steer_gain": 0.84
+  },
+  "control": {
+    "v_max": 1.4,
+    "a_lat": 3.0,
+    "lookahead_gain_s": 0.28,
+    "lookahead_min_m": 0.22,
+    "tight_lookahead": 0.56,
+    "entry_wide_m": 0.0,
+    "bend_offset_m": 0.0,
+    "edge_margin_m": 0.02,
+    "a_brake": 1.0,
+    "a_decel": 1.0,
+    "plan_debounce": true,
+    "short_view_ramp": true,
+    "short_view_top": 0.6,
+    "v_tight": 0.55,
+    "steer_reserve_start": 0.6,
+    "steer_reserve_full": 0.85
+  },
+  "server": {
+    "port": 8091,
+    "deadman_s": 1.5
+  }
+}
