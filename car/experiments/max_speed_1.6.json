@@ -1,0 +1,6 @@
+{
+  "comment": "Experiment: allow up to 1.6 m/s on straights (Waveshare documents 1.2 m/s for /cmd_vel). Load with deploy.ps1 -Config experiments/max_speed_1.6.json; the normal config stays at 1.2.",
+  "vehicle": {
+    "max_speed": 1.6
+  }
+}
