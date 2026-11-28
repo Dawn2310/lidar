@@ -66,6 +66,8 @@ class DriveController(object):
         self._tick = 0
         self._plan = None
         self._preview = None
+        self._plan_prev_raw = 9.0
+        self.plan_debounce = bool(control.get("plan_debounce", False))
         self.update_interval = 0.033      # shown on the dashboard only
         self._last_frame = None
         self.steer_gain = float(vehicle.get("steer_gain", 1.0))
@@ -251,8 +253,16 @@ class DriveController(object):
         if self._plan is None or self._tick % 3 == 0:
             self.planner.kappa_limit = self.steer_gain * self.kappa_steer_max
             self._preview = self.preview(t, path_v) if self.preview is not None else None
-            self._plan = self.planner.plan(
+            new_plan = self.planner.plan(
                 path_v, extra_distance=self._preview["extra"] if self._preview else 0.0)
+            raw = new_plan["v"]
+            if self.plan_debounce and self._plan is not None:
+                # A single plan that suddenly asks for less speed is often a
+                # wobble in the traced line on a straight. Use the higher of the
+                # last two plans: a real bend shows up in consecutive plans.
+                new_plan = dict(new_plan, v=max(raw, self._plan_prev_raw))
+            self._plan_prev_raw = raw
+            self._plan = new_plan
         preview, plan = self._preview, self._plan
         ld = self.pursuit.lookahead(max(v_now, self.v_cmd))
         s, curv = plan.get("profile", (None, None))
