@@ -166,12 +166,13 @@ class Runtime(object):
     def beat(self):
         self.heartbeat = time.monotonic()
 
-    def set_settings(self, v_max=None, a_lat=None, deadman=None, edge_margin=None):
+    def set_settings(self, v_max=None, a_lat=None, deadman=None, edge_margin=None, bend_offset=None):
         changes = {}
         with self.lock:
-            self.controller.set_limits(v_max, a_lat, edge_margin)
+            self.controller.set_limits(v_max, a_lat, edge_margin, bend_offset)
             changes["control"] = {"v_max": self.controller.planner.v_max, "a_lat": self.controller.planner.a_lat,
-                                  "edge_margin_m": self.controller.edge_margin}
+                                  "edge_margin_m": self.controller.edge_margin,
+                                  "bend_offset_m": self.controller.bend_offset}
             if deadman is not None:
                 self.deadman = max(0.0, min(float(deadman), 10.0))
                 changes["server"] = {"deadman_s": self.deadman}
@@ -330,7 +331,7 @@ class Runtime(object):
                 "lap": self.lap.summary(),
                 "clearance_m": info.get("clearance"),
                 "settings": {"v_max": c.planner.v_max, "a_lat": c.planner.a_lat, "deadman_s": self.deadman,
-                             "edge_margin_m": c.edge_margin,
+                             "edge_margin_m": c.edge_margin, "bend_offset_m": c.bend_offset,
                              "max_speed": self.vehicle["max_speed"]},
                 "perception": {"fps": round(self.stats["fps"], 1), "infer_ms": self.stats["infer_ms"],
                                "lane_ms": self.stats["lane_ms"], "control_ms": self.stats["control_ms"],

@@ -64,7 +64,9 @@
       $('alat').value = s.settings.a_lat;
       $('dead').value = s.settings.deadman_s;
       $('margin').value = Math.round((s.settings.edge_margin_m || 0) * 200) / 2;
+      $('bend').value = Math.round((s.settings.bend_offset_m || 0) * 200) / 2;
     }
+    $('bend-v').textContent = +$('bend').value ? fmt(+$('bend').value, 1, ' cm') : 'tắt';
     $('margin-v').textContent = +$('margin').value ? fmt(+$('margin').value, 1, ' cm') : 'tắt';
     $('vmax-v').textContent = fmt(+$('vmax').value, 2, ' m/s');
     $('alat-v').textContent = fmt(+$('alat').value, 1, ' m/s²');
@@ -142,11 +144,12 @@
   document.addEventListener('keydown', e => {
     if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') { e.preventDefault(); stop(); }
   });
-  for (const id of ['vmax', 'alat', 'dead', 'margin']) $(id).oninput = () => { dirty = true; render(); };
+  for (const id of ['vmax', 'alat', 'dead', 'margin', 'bend']) $(id).oninput = () => { dirty = true; render(); };
   $('apply').onclick = async () => {
     try {
       await post('/api/settings', {v_max: +$('vmax').value, a_lat: +$('alat').value, deadman_s: +$('dead').value,
-                                   edge_margin_m: +$('margin').value / 100});
+                                   edge_margin_m: +$('margin').value / 100,
+                                   bend_offset_m: +$('bend').value / 100});
       dirty = false; note('note', 'Đã lưu cài đặt.');
     } catch (e) { note('note', e.message, true); }
   };

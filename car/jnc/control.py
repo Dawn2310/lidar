@@ -70,6 +70,8 @@ class DriveController(object):
         self.gain_time = float(control.get("steer_gain_time_s", 4.0))
         # Buffer between the wheels and the painted line (0 = off, as in `final`).
         self.edge_margin = 0.0
+        # Outward shift of the steering target in bends (0 = off, as in `final`).
+        self.bend_offset = 0.0
         self.car_half_width = float(vehicle.get("car_half_width_m", 0.09))
         self.lane_width = float(vehicle.get("lane_width_m", 0.5))
         self.running = False
@@ -78,20 +80,23 @@ class DriveController(object):
         self._reset_motion()
         # A speed saved during an experiment with a higher limit must not
         # carry over to a run with the normal limit.
-        self.set_limits(v_max=control["v_max"], edge_margin=control.get("edge_margin_m", 0.0))
+        self.set_limits(v_max=control["v_max"], edge_margin=control.get("edge_margin_m", 0.0),
+                        bend_offset=control.get("bend_offset_m", 0.0))
 
     # -- user commands -------------------------------------------------------------
     @property
     def v_max(self):
         return self.planner.v_max
 
-    def set_limits(self, v_max=None, a_lat=None, edge_margin=None):
+    def set_limits(self, v_max=None, a_lat=None, edge_margin=None, bend_offset=None):
         if v_max is not None:
             self.planner.v_max = max(0.0, min(float(v_max), self.max_speed_limit))
         if a_lat is not None:
             self.planner.a_lat = max(0.1, min(float(a_lat), 4.0))
         if edge_margin is not None:
             self.edge_margin = max(0.0, min(float(edge_margin), 0.08))
+        if bend_offset is not None:
+            self.bend_offset = max(0.0, min(float(bend_offset), 0.06))
 
     def start(self):
         self.running = True
@@ -250,6 +255,19 @@ class DriveController(object):
                 # Shorter look-ahead in tight bends keeps the car from cutting the inside.
                 ld = max(self.pursuit.ld_min, min(ld, self.tight_lookahead / near.max()))
         target = self.pursuit.target(path_v, ld)
+        if self.bend_offset > 0 and s is not None and len(s) > 1:
+            # Pure pursuit aims at a point on the bend ahead and so cuts the
+            # inside. Aim a little towards the outside instead, in proportion
+            # to how tight the bend is at the look-ahead (full shift from 1/m).
+            k_t = float(np.interp(ld, s, curv))
+            ahead = self.pursuit.target(path_v, ld + 0.05)
+            tangent = ahead - target
+            norm = float(np.hypot(*tangent))
+            if norm > 1e-3 and abs(k_t) > 0.2:
+                left = np.array([-tangent[1], tangent[0]]) / norm
+                shift = self.bend_offset * min(1.0, abs(k_t))
+                target = target - math.copysign(shift, k_t) * left
+                info["bend_shift"] = shift
         kappa = self.pursuit.curvature(target)
         # Buffer to the painted line: wheel clearance from the remembered lane.
         intrusion = 0.0
