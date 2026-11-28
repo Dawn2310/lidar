@@ -57,6 +57,8 @@ class DriveController(object):
         self.coast_speed = control["coast_speed"]
         self.uncertain_speed = control["uncertain_speed"]
         self.confident_length = control["confident_length_m"]
+        self.short_view_ramp = bool(control.get("short_view_ramp", False))
+        self.short_view_top = float(control.get("short_view_top", 0.75))
         self.tight_lookahead = control["tight_lookahead"]
         self.memory = LaneMemory()
         self.odometer = 0.0
@@ -299,7 +301,13 @@ class DriveController(object):
         elif seen_ahead < self.confident_length:
             # Steering follows the camera even when the lap map knows the bend,
             # so a short view limits the speed in every case.
-            limits["short_view"] = self.uncertain_speed
+            if self.short_view_ramp:
+                # Optional: slow down gradually as the view shortens instead of
+                # dropping straight to uncertain_speed (less jerky braking).
+                frac = min(1.0, max(0.0, (seen_ahead - 0.25) / max(0.05, self.confident_length - 0.25)))
+                limits["short_view"] = self.uncertain_speed + frac * (self.short_view_top - self.uncertain_speed)
+            else:
+                limits["short_view"] = self.uncertain_speed
         binding = min(limits, key=limits.get)
         v_target = limits[binding]
         if binding == "lap":

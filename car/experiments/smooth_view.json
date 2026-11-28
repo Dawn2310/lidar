@@ -1,0 +1,7 @@
+{
+  "comment": "Experiment: when the camera sees less than 0.45 m of road, slow down gradually (0.75 -> 0.35 m/s as the view shrinks to 0.25 m) instead of dropping straight to 0.35 m/s. Simulation: about 2-3% faster laps, a few light line touches (2-4 cm). Load with deploy.ps1 -Config experiments/smooth_view.json.",
+  "control": {
+    "short_view_ramp": true,
+    "short_view_top": 0.75
+  }
+}
