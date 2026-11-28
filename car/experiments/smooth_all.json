@@ -1,0 +1,8 @@
+{
+  "comment": "Experiment: smooth_straight (brake only when two consecutive plans agree) plus a gradual short-view limit (0.35 -> 0.6 m/s between 0.25 and 0.45 m of seen road) instead of a hard drop to 0.35 m/s. Simulation: about one third fewer speed dips. Load with deploy.ps1 -Config experiments/smooth_all.json.",
+  "control": {
+    "plan_debounce": true,
+    "short_view_ramp": true,
+    "short_view_top": 0.6
+  }
+}
