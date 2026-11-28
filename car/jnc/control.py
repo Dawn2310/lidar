@@ -50,6 +50,7 @@ class DriveController(object):
         self.delay = control["actuator_delay_s"]
         self.a_acc = control["a_accel"]
         self.a_dec = control["a_decel"]
+        self.cmd_headroom = float(control.get("cmd_headroom", 0.15))
         self.steer_rate = control["steer_rate_rad_s"]
         self.frame_timeout = control["frame_timeout_s"]
         self.coast_after = control["coast_after_s"]
@@ -116,6 +117,13 @@ class DriveController(object):
         self.running = True
         self.reason = ""
         self.v_cmd = 0.0
+        # Start from a fresh lane map. The car is usually carried back to the
+        # start line, which odometry does not see, so the remembered line
+        # would lie 20-30 cm beside the car and make it swerve at the start.
+        self.memory.clear()
+        self.last_ok_time = None
+        self._plan = None
+        self._plan_prev_raw = 9.0
 
     def prior_for(self, pose):
         """Remembered centre line ahead of a vehicle at ``pose`` (for the tracer)."""
@@ -344,6 +352,11 @@ class DriveController(object):
             self.v_cmd = min(v_target, self.v_cmd + self.a_acc * dt)
         else:
             self.v_cmd = max(v_target, self.v_cmd - self.a_dec * dt)
+        if v_meas is not None and v_now > 0.3:
+            # The motor tops out at about 1.15 m/s. A command far above the
+            # measured speed only delays braking, so it stays within
+            # cmd_headroom of what the car actually does.
+            self.v_cmd = min(self.v_cmd, v_now + self.cmd_headroom)
         self.v_cmd = max(0.0, self.v_cmd)
         info.update(lookahead=ld, target=(float(target[0]), float(target[1])), kappa=kappa,
                     v_plan=plan["v"], kappa_max=plan["kappa_max"], v_target=v_target)

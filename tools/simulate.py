@@ -209,7 +209,7 @@ def run(args, config=None):
             speed_target = speed_queue.pop(0)[1]
         rate = 6.0 * dt
         steer += max(-rate, min(rate, (steer_target - steer) * min(1.0, dt / args.servo_tau)))
-        v += (speed_target - v) * min(1.0, dt / args.motor_tau)
+        v += (min(speed_target, args.top_speed) - v) * min(1.0, dt / args.motor_tau)
         kappa = math.tan(steer) / true_wheelbase
         if v > 0.05:
             # Tyres saturate: the car cannot turn tighter than the grip allows.
@@ -318,6 +318,7 @@ def parser():
     p.add_argument("--transport", type=float, default=0.03, help="command to actuator, s")
     p.add_argument("--servo-tau", type=float, default=0.06)
     p.add_argument("--motor-tau", type=float, default=0.20)
+    p.add_argument("--top-speed", type=float, default=9.0, help="fastest the motor can drive, m/s (about 1.15 on the lab car)")
     p.add_argument("--grip", type=float, default=3.0, help="max lateral acceleration, m/s^2")
     p.add_argument("--drop", type=float, default=0.05, help="fraction of camera frames lost")
     p.add_argument("--glare", type=float, default=0.3)
