@@ -111,7 +111,7 @@ class DriveController(object):
         if a_decel is not None:
             # Hardest normal slow-down (m/s^2). Stops for a lost lane or camera
             # are always immediate, whatever this value.
-            self.a_dec = max(0.5, min(float(a_decel), 3.0))
+            self.a_dec = max(0.3, min(float(a_decel), 3.0))
 
     def start(self):
         self.running = True
