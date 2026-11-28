@@ -63,9 +63,9 @@
       $('vmax').value = s.settings.v_max;
       $('alat').value = s.settings.a_lat;
       $('dead').value = s.settings.deadman_s;
-      $('margin').value = Math.round((s.settings.edge_margin_m || 0) * 100);
+      $('margin').value = Math.round((s.settings.edge_margin_m || 0) * 200) / 2;
     }
-    $('margin-v').textContent = +$('margin').value ? $('margin').value + ' cm' : 'tắt';
+    $('margin-v').textContent = +$('margin').value ? fmt(+$('margin').value, 1, ' cm') : 'tắt';
     $('vmax-v').textContent = fmt(+$('vmax').value, 2, ' m/s');
     $('alat-v').textContent = fmt(+$('alat').value, 1, ' m/s²');
     $('dead-v').textContent = +$('dead').value ? fmt(+$('dead').value, 1, ' s') : 'tắt';
