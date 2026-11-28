@@ -5,7 +5,7 @@
     "max_speed": 1.2,
     "steer_time_constant_s": 0.08,
     "steer_gain": 1.0,
-    "lane_width_m": 0.50
+    "lane_width_m": 0.405
   },
   "control": {
     "rate_hz": 50,
