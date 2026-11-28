@@ -1,0 +1,14 @@
+{
+  "comment": "Experiment: race = smooth_all + fast_corners with the speed cap raised to 1.4 m/s. Straights up to 1.4 m/s, hairpins at 0.55 m/s, steering reserve from 60% of the range, brake only when two consecutive plans agree, gradual short-view limit. Use with v_max 1.40 and a_lat 1.5 on the dashboard. Simulation (fps 11, latency 0.12 s): 13.41 s vs 14.42 s for smooth_all, 12/12 runs completed. Load with deploy.ps1 -Config experiments/race.json; the normal config is unchanged.",
+  "vehicle": {
+    "max_speed": 1.4
+  },
+  "control": {
+    "plan_debounce": true,
+    "short_view_ramp": true,
+    "short_view_top": 0.6,
+    "v_tight": 0.55,
+    "steer_reserve_start": 0.6,
+    "steer_reserve_full": 0.85
+  }
+}
