@@ -77,6 +77,8 @@ class DriveController(object):
         self.edge_margin = 0.0
         # Outward shift of the steering target in bends (0 = off, as in `final`).
         self.bend_offset = 0.0
+        # Wide entry: drift to the outside before a bend (0 = off, as in `final`).
+        self.entry_wide = 0.0
         self.car_half_width = float(vehicle.get("car_half_width_m", 0.09))
         self.lane_width = float(vehicle.get("lane_width_m", 0.5))
         self.running = False
@@ -86,14 +88,15 @@ class DriveController(object):
         # A speed saved during an experiment with a higher limit must not
         # carry over to a run with the normal limit.
         self.set_limits(v_max=control["v_max"], edge_margin=control.get("edge_margin_m", 0.0),
-                        bend_offset=control.get("bend_offset_m", 0.0), a_decel=control["a_decel"])
+                        bend_offset=control.get("bend_offset_m", 0.0), a_decel=control["a_decel"],
+                        entry_wide=control.get("entry_wide_m", 0.0))
 
     # -- user commands -------------------------------------------------------------
     @property
     def v_max(self):
         return self.planner.v_max
 
-    def set_limits(self, v_max=None, a_lat=None, edge_margin=None, bend_offset=None, a_decel=None):
+    def set_limits(self, v_max=None, a_lat=None, edge_margin=None, bend_offset=None, a_decel=None, entry_wide=None):
         if v_max is not None:
             self.planner.v_max = max(0.0, min(float(v_max), self.max_speed_limit))
         if a_lat is not None:
@@ -102,6 +105,8 @@ class DriveController(object):
             self.edge_margin = max(0.0, min(float(edge_margin), 0.08))
         if bend_offset is not None:
             self.bend_offset = max(0.0, min(float(bend_offset), 0.06))
+        if entry_wide is not None:
+            self.entry_wide = max(0.0, min(float(entry_wide), 0.04))
         if a_decel is not None:
             # Hardest normal slow-down (m/s^2). Stops for a lost lane or camera
             # are always immediate, whatever this value.
@@ -272,7 +277,7 @@ class DriveController(object):
                 # Shorter look-ahead in tight bends keeps the car from cutting the inside.
                 ld = max(self.pursuit.ld_min, min(ld, self.tight_lookahead / near.max()))
         target = self.pursuit.target(path_v, ld)
-        if self.bend_offset > 0 and s is not None and len(s) > 1:
+        if (self.bend_offset > 0 or self.entry_wide > 0) and s is not None and len(s) > 1:
             # Pure pursuit aims at a point on the bend ahead and so cuts the
             # inside. Aim a little towards the outside instead, in proportion
             # to how tight the bend is at the look-ahead (full shift from 1/m).
@@ -283,6 +288,10 @@ class DriveController(object):
             if norm > 1e-3 and abs(k_t) > 0.2:
                 left = np.array([-tangent[1], tangent[0]]) / norm
                 shift = self.bend_offset * min(1.0, abs(k_t))
+                # Out-in-out: aim wide while the bend is still ahead, and let
+                # the shift fade once the car itself is in the bend.
+                k_here = float(np.mean(np.abs(curv[s <= s[0] + 0.12]))) if len(curv) else 0.0
+                shift += self.entry_wide * min(1.0, max(0.0, (abs(k_t) - k_here) / 1.0))
                 target = target - math.copysign(shift, k_t) * left
                 info["bend_shift"] = shift
         kappa = self.pursuit.curvature(target)
