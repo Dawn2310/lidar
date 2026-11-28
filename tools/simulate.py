@@ -196,7 +196,7 @@ def run(args, config=None):
             cmd = controller.step(t, tracker.pose_at(t), v_odom, last_frame_time)
             if lap is not None:
                 lap.update(t, v_odom, controller.curvature_now())
-            steer_queue.append((t + args.transport, cmd.steer * args.steer_gain))
+            steer_queue.append((t + args.transport, cmd.steer * args.steer_gain + args.steer_bias))
             speed_queue.append((t + args.transport, cmd.speed))
             if cmd.mode == "HOLD" and prev_mode != "HOLD":
                 holds += 1
@@ -249,6 +249,7 @@ def run(args, config=None):
         "speed_dips": speed_dips(log),
         "coast_entries": sum(1 for a, b in zip(log, log[1:]) if b[6] == "COAST" and a[6] != "COAST"),
         "steer_gain_learned": round(controller.steer_gain, 3),
+        "steer_trim_learned": round(controller.steer_trim, 4),
         "steer_gain_true": round(args.steer_gain / (1 + args.wheelbase_error), 3),
     }
     if args.plot:
@@ -324,6 +325,7 @@ def parser():
     p.add_argument("--edge-noise", type=float, default=0.3)
     p.add_argument("--wheelbase-error", type=float, default=0.05, help="true/configured - 1")
     p.add_argument("--steer-gain", type=float, default=0.92, help="actual/commanded tyre angle")
+    p.add_argument("--steer-bias", type=float, default=0.0, help="tyre angle added by a mis-trimmed servo, rad (+ = left)")
     p.add_argument("--odom-scale-error", type=float, default=0.03)
     p.add_argument("--lap-learning", action="store_true", help="use the learned lap profile for speed")
     p.add_argument("--no-adapt", dest="adapt", action="store_false", help="do not learn the steering gain")
