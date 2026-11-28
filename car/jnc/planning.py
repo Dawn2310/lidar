@@ -79,7 +79,8 @@ class SpeedPlanner(object):
     """
 
     def __init__(self, v_max=0.6, a_lat=0.9, a_brake=1.2, v_creep=0.12, stop_margin=0.10,
-                 kappa_limit=3.0, step=0.03, v_tight=0.45, reserve_start=0.5, reserve_full=0.75):
+                 kappa_limit=3.0, step=0.03, v_tight=0.45, reserve_start=0.5, reserve_full=0.75,
+                 curvature_window=0.15):
         self.v_max = v_max
         self.a_lat = a_lat
         self.a_brake = a_brake
@@ -90,6 +91,7 @@ class SpeedPlanner(object):
         self.v_tight = v_tight
         self.reserve_start = reserve_start    # fraction of steering capacity
         self.reserve_full = reserve_full
+        self.curvature_window = curvature_window   # m of path smoothed per curvature value
 
     def plan(self, path, extra_distance=0.0):
         """``path`` is in the current vehicle frame. ``extra_distance`` extends
@@ -97,7 +99,7 @@ class SpeedPlanner(object):
         ahead = ahead_of_car(path)
         if len(ahead) < 3:
             return {"v": 0.0, "kappa_max": None, "binding_s": 0.0, "length": 0.0}
-        pts, s, kappa = curvature_profile(ahead, self.step)
+        pts, s, kappa = curvature_profile(ahead, self.step, self.curvature_window)
         s = s + float(np.hypot(*pts[0]))
         # A bend tighter than the steering allows is driven at the steering limit.
         k = np.clip(np.abs(kappa), 1e-3, self.kappa_limit)

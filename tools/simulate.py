@@ -246,6 +246,7 @@ def run(args, config=None):
         "lap_profile": lap.summary() if lap is not None else None,
         # Jerk: commanded speed falling by more than 0.25 m/s within 0.5 s.
         "speed_drops": speed_drops(log),
+        "speed_dips": speed_dips(log),
         "coast_entries": sum(1 for a, b in zip(log, log[1:]) if b[6] == "COAST" and a[6] != "COAST"),
         "steer_gain_learned": round(controller.steer_gain, 3),
         "steer_gain_true": round(args.steer_gain / (1 + args.wheelbase_error), 3),
@@ -268,6 +269,18 @@ def speed_drops(log, drop=0.25, window=0.5):
                 break
             j += 1
         i += 1
+    return count
+
+
+def speed_dips(log, depth=0.12, span=15):
+    """Spurious slow-downs: the commanded speed falls by `depth` and climbs back
+    by `depth` within `span` control ticks on each side (a dip, not braking)."""
+    cmds = [r[4] for r in log]
+    count, last = 0, -10 * span
+    for i in range(span, len(cmds) - span):
+        c = cmds[i]
+        if c == min(cmds[i - span:i + span + 1]) and max(cmds[i - span:i]) - c > depth                 and max(cmds[i + 1:i + span + 1]) - c > depth and i - last > span:
+            count, last = count + 1, i
     return count
 
 
