@@ -249,7 +249,6 @@ def run(args, config=None):
         "speed_dips": speed_dips(log),
         "coast_entries": sum(1 for a, b in zip(log, log[1:]) if b[6] == "COAST" and a[6] != "COAST"),
         "steer_gain_learned": round(controller.steer_gain, 3),
-        "steer_trim_learned": round(controller.steer_trim, 4),
         "steer_gain_true": round(args.steer_gain / (1 + args.wheelbase_error), 3),
     }
     if args.plot:
