@@ -84,14 +84,14 @@ class DriveController(object):
         # A speed saved during an experiment with a higher limit must not
         # carry over to a run with the normal limit.
         self.set_limits(v_max=control["v_max"], edge_margin=control.get("edge_margin_m", 0.0),
-                        bend_offset=control.get("bend_offset_m", 0.0))
+                        bend_offset=control.get("bend_offset_m", 0.0), a_decel=control["a_decel"])
 
     # -- user commands -------------------------------------------------------------
     @property
     def v_max(self):
         return self.planner.v_max
 
-    def set_limits(self, v_max=None, a_lat=None, edge_margin=None, bend_offset=None):
+    def set_limits(self, v_max=None, a_lat=None, edge_margin=None, bend_offset=None, a_decel=None):
         if v_max is not None:
             self.planner.v_max = max(0.0, min(float(v_max), self.max_speed_limit))
         if a_lat is not None:
@@ -100,6 +100,10 @@ class DriveController(object):
             self.edge_margin = max(0.0, min(float(edge_margin), 0.08))
         if bend_offset is not None:
             self.bend_offset = max(0.0, min(float(bend_offset), 0.06))
+        if a_decel is not None:
+            # Hardest normal slow-down (m/s^2). Stops for a lost lane or camera
+            # are always immediate, whatever this value.
+            self.a_dec = max(1.0, min(float(a_decel), 3.0))
 
     def start(self):
         self.running = True

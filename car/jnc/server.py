@@ -114,7 +114,8 @@ def make_handler(runtime):
                     self._send(200, {"ok": True})
                 elif path == "/api/settings":
                     runtime.set_settings(_number(body, "v_max"), _number(body, "a_lat"), _number(body, "deadman_s"),
-                                         _number(body, "edge_margin_m"), _number(body, "bend_offset_m"))
+                                         _number(body, "edge_margin_m"), _number(body, "bend_offset_m"),
+                                         _number(body, "a_decel"))
                     self._send(200, {"ok": True})
                 elif path == "/api/calibrate":
                     result = runtime.calibrate(float(body["distance_m"]), float(body.get("lateral_m", 0.0)),
