@@ -1,0 +1,7 @@
+{
+    "car":  {
+                "lidar_yaw_deg":  180.0,
+                "lidar_checked":  true,
+                "lidar_clockwise":  true
+            }
+}

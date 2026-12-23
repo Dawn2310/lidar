@@ -1,8 +1,0 @@
-{
-  "comment": "Experiment: faster tight bends. Hairpin speed 0.45 -> 0.55 m/s and less steering kept in reserve (from 60% instead of 50% of the steering range). Simulation: about 5% faster laps, but about one run-off in eight 2-lap runs. Load with deploy.ps1 -Config experiments/fast_corners.json; the normal config is unchanged.",
-  "control": {
-    "v_tight": 0.55,
-    "steer_reserve_start": 0.6,
-    "steer_reserve_full": 0.85
-  }
-}

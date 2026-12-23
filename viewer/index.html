@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xem xe trực tiếp</title>
+<style>
+  :root { color-scheme: dark; --bg: #0e1116; --panel: #161b22; --line: #2b323c; --text: #e8edf2; --muted: #9aa4b1;
+          --ok: #3fb950; --bad: #f85149; --point: #58a6ff; --near: #f0b429; font-family: "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 1500px; margin: 0 auto; padding: 16px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+  h1 { font-size: 1.25rem; margin: 0 auto 0 0; }
+  .badge { padding: 4px 10px; border-radius: 999px; font-size: .88rem; border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .badge.ok { color: var(--ok); } .badge.bad { color: var(--bad); }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .view { position: relative; aspect-ratio: 4 / 3; background: #07090c; border-radius: 8px; overflow: hidden; }
+  .view img, .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; }
+  .over { position: absolute; inset: auto 0 0 0; padding: 10px; text-align: center; background: #0e1116d9; color: var(--bad); }
+  .over:empty { display: none; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; color: var(--muted); font-size: .9rem; }
+  .row input[type=range] { flex: 1; min-width: 120px; }
+  select { font: inherit; background: #0d1117; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .stat { background: #0d1117; border-radius: 8px; padding: 8px 10px; }
+  .stat span { display: block; font-size: .8rem; color: var(--muted); }
+  .stat output { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--point); outline-offset: 2px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Xem xe trực tiếp</h1>
+    <a href="/calib" style="color:#58a6ff">Hiệu chỉnh ống kính</a>
+    <span class="badge" id="b-link">Đang kết nối…</span>
+    <span class="badge" id="b-net">Mạng</span>
+    <span class="badge" id="b-cam">Camera</span>
+    <span class="badge" id="b-lidar">Lidar</span>
+  </header>
+  <div class="grid">
+    <section class="card">
+      <h2>Camera</h2>
+      <div class="view"><img id="video" alt="Ảnh camera trực tiếp"><div class="over" id="cam-msg"></div></div>
+    </section>
+    <section class="card">
+      <h2>Lidar nhìn từ trên xuống</h2>
+      <div class="view"><canvas id="map" aria-label="Bản đồ điểm lidar quanh xe"></canvas><div class="over" id="lidar-msg"></div></div>
+      <div class="row">
+        <label for="range">Tầm nhìn</label>
+        <input type="range" id="range" min="1" max="12" step="0.5" value="3"><span id="range-v"></span>
+        <label for="front">Mũi xe ở góc lidar</label>
+        <select id="front"><option value="180">180°</option><option value="0">0°</option><option value="90">90°</option><option value="-90">−90°</option></select>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>Trước (±15°)</span><output id="d-front">—</output></div>
+        <div class="stat"><span>Trái (±15°)</span><output id="d-left">—</output></div>
+        <div class="stat"><span>Phải (±15°)</span><output id="d-right">—</output></div>
+        <div class="stat"><span>Sau (±15°)</span><output id="d-rear">—</output></div>
+      </div>
+      <div class="row" id="probe">Rê chuột lên hình để đọc khoảng cách và góc. Chấm vàng là điểm gần nhất.</div>
+    </section>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const HINT = $('probe').textContent;
+  const fmt = (v, d) => v.toLocaleString('vi-VN', {minimumFractionDigits: d, maximumFractionDigits: d});
+  const wrap = d => ((d + 180) % 360 + 360) % 360 - 180;
+  let seq = -1, scan = null, scanAt = 0, fresh = false, mouse = null;
+
+  try { const f = localStorage.getItem('jnc-view-front'); if (f !== null) $('front').value = f; } catch (e) { /* storage blocked */ }
+
+  // Points as {r (m), a (deg, 0 = car's front, + = left)}.
+  function points() {
+    if (!scan || !fresh) return [];
+    const front = +$('front').value, out = [];
+    scan.mm.forEach((mm, i) => {
+      if (mm) out.push({r: mm / 1000, a: wrap((scan.angle_min + i * scan.angle_inc) * 180 / Math.PI - front)});
+    });
+    return out;
+  }
+
+  function draw() {
+    const c = $('map'), k = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if (!w) return;
+    if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
+    const g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const range = +$('range').value, cx = w / 2, cy = h / 2, s = (h / 2 - 12) / range;
+    $('range-v').textContent = fmt(range, 1) + ' m';
+    const xy = p => { const a = p.a * Math.PI / 180; return [cx - Math.sin(a) * p.r * s, cy - Math.cos(a) * p.r * s]; };
+    const step = range <= 2 ? 0.5 : range <= 5 ? 1 : 2;
+    g.strokeStyle = '#2b323c'; g.fillStyle = '#9aa4b1'; g.font = '12px sans-serif'; g.lineWidth = 1;
+    for (let r = step; r * s < Math.hypot(cx, cy); r += step) {
+      g.beginPath(); g.arc(cx, cy, r * s, 0, 2 * Math.PI); g.stroke();
+      if (r <= range) g.fillText(fmt(r, step < 1 ? 1 : 0) + ' m', cx + 4, cy - r * s + 14);
+    }
+    g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, h); g.moveTo(0, cy); g.lineTo(w, cy); g.stroke();
+    // Car marker; its nose points up. Not to scale.
+    g.fillStyle = '#e8edf2'; g.beginPath(); g.moveTo(cx, cy - 11); g.lineTo(cx + 7, cy + 8); g.lineTo(cx - 7, cy + 8); g.fill();
+    g.fillText('Trước', cx + 8, 14);
+
+    const pts = points();
+    g.fillStyle = '#58a6ff';
+    for (const p of pts) { const [x, y] = xy(p); g.fillRect(x - 1.5, y - 1.5, 3, 3); }
+    const near = pts.length ? pts.reduce((m, p) => p.r < m.r ? p : m) : null;
+    if (near) { const [x, y] = xy(near); g.fillStyle = '#f0b429'; g.beginPath(); g.arc(x, y, 5, 0, 2 * Math.PI); g.fill(); }
+    for (const [id, at] of [['d-front', 0], ['d-left', 90], ['d-right', -90], ['d-rear', 180]]) {
+      const r = pts.filter(p => Math.abs(wrap(p.a - at)) <= 15).map(p => p.r);
+      $(id).textContent = r.length ? fmt(Math.min(...r), 2) + ' m' : '—';
+    }
+    if (mouse) {
+      const dx = cx - mouse[0], dy = cy - mouse[1], a = Math.atan2(dx, dy) * 180 / Math.PI;
+      $('probe').textContent = 'Con trỏ: ' + fmt(Math.hypot(dx, dy) / s, 2) + ' m, ' + fmt(Math.abs(a), 0) + '° bên ' + (a >= 0 ? 'trái' : 'phải');
+    } else $('probe').textContent = HINT;
+  }
+
+  function badge(id, ok, text) { $(id).textContent = text; $(id).className = 'badge ' + (ok ? 'ok' : 'bad'); }
+
+  // A single slow or lost reply is normal on busy Wi-Fi; only report a lost
+  // connection after LOST_MS without any reply.
+  const LOST_MS = 4000;
+  let lastReply = performance.now(), rtt = null, pics = [], state = null;
+
+  async function get(url, limit) {
+    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), limit);
+    try {
+      const r = await fetch(url, {cache: 'no-store', signal: abort.signal});
+      return [r, r.ok ? await (url.startsWith('/frame') ? r.blob() : r.json()) : null];
+    } finally { clearTimeout(timer); }
+  }
+
+  function status() {
+    const now = performance.now(), online = now - lastReply < LOST_MS, s = state;
+    pics = pics.filter(t => now - t < 3000);
+    badge('b-link', online, online ? 'Đã kết nối xe' : 'Mất kết nối xe');
+    badge('b-net', online && rtt < 400, rtt === null ? 'Mạng' : (rtt < 400 ? 'Mạng tốt · ' : 'Mạng chậm · ') + fmt(rtt, 0) + ' ms');
+    const cam = online && s && s.camera_age !== null && s.camera_age < 1;
+    badge('b-cam', cam, cam ? 'Camera ' + fmt(pics.length / 3, 0) + ' hình/giây' : 'Camera chưa có ảnh');
+    // The scan is as old as its age on the car plus the time since it arrived.
+    fresh = !!(scan && online && now - scanAt < 2000);
+    badge('b-lidar', fresh, fresh ? 'Lidar ' + fmt(s.scan_hz, 1) + ' vòng/giây' : 'Lidar mất dữ liệu');
+    const offline = 'Mất kết nối xe, đang thử lại. Hình là hình cũ.';
+    $('cam-msg').textContent = !online ? offline : s && !cam ? s.camera_note : pics.length ? '' : 'Mạng chậm, đang chờ ảnh…';
+    $('lidar-msg').textContent = !online ? offline : fresh || !s ? ''
+      : s.scan_age === null || s.scan_age > 1 ? 'Không nhận được /scan. Kiểm tra cáp lidar và cửa sổ lidar.launch.' : 'Mạng chậm, đang chờ lidar…';
+    draw();
+  }
+
+  async function pollState() {
+    const t = performance.now();
+    try {
+      const [, s] = await get('/api/state?seq=' + (seq < 0 ? '' : seq), 5000);
+      const now = performance.now();
+      lastReply = now; state = s; seq = s.seq;
+      rtt = rtt === null ? now - t : rtt + 0.2 * (now - t - rtt);
+      if (s.scan) { scan = s.scan; scanAt = now - (s.scan_age || 0) * 1000; }
+    } catch (e) { seq = -1; await new Promise(r => setTimeout(r, 300)); }
+    status();
+    setTimeout(pollState, 80);
+  }
+
+  // Ask for the next picture only after the last one arrived, and pick the
+  // size that this network can carry.
+  let size = 1, picSeq = '', quick = 0, shown = null;
+  async function pollPicture() {
+    const t = performance.now();
+    let wait = 0;
+    try {
+      const [r, blob] = await get('/frame.jpg?size=' + size + '&seq=' + picSeq, 5000);
+      lastReply = performance.now();
+      if (blob) {
+        picSeq = r.headers.get('X-Seq');
+        const old = shown, took = lastReply - t;
+        shown = URL.createObjectURL(blob);
+        $('video').src = shown;
+        if (old) URL.revokeObjectURL(old);
+        pics.push(lastReply);
+        quick = took < 120 ? quick + 1 : 0;
+        if (took > 450 && size > 0) size--;
+        else if (quick >= 25 && size < 2) { size++; quick = 0; }
+        wait = Math.max(0, 60 - took);
+      } else wait = 500;
+    } catch (e) { size = 0; picSeq = ''; wait = 300; }
+    setTimeout(pollPicture, wait);
+  }
+
+  $('range').oninput = draw;
+  $('front').onchange = () => { try { localStorage.setItem('jnc-view-front', $('front').value); } catch (e) { /* storage blocked */ } draw(); };
+  $('map').onmousemove = e => { mouse = [e.offsetX, e.offsetY]; draw(); };
+  $('map').onmouseleave = () => { mouse = null; draw(); };
+  window.onresize = draw;
+  setInterval(status, 500);
+  pollState();
+  pollPicture();
+})();
+</script>
+</body>
+</html>

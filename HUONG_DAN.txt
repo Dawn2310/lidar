@@ -1,0 +1,41 @@
+﻿CHẠY TRÊN XE BẤT KỲ (Waveshare JetRacer ROS + RPLIDAR A1)
+
+Laptop Windows, cùng mạng Wi-Fi với xe. Giải nén, rồi nhấp đúp file .bat và nhập IP của xe,
+hoặc mở PowerShell trong thư mục này:
+
+  .\lai_lidar.bat IP xem     Chỉ vẽ bản đồ, không lái. Chạy cái này trước.
+  .\lai_lidar.bat IP         Lái. Xe chỉ đi khi bấm Chạy trên trang web, phím cách là dừng.
+  .\xem_xe.bat IP            Xem camera và lidar, hiệu chỉnh ống kính.
+  .\xoa_code.bat IP          Dừng và xóa sạch mọi thứ của dự án khỏi xe.
+
+Tắt: bấm Ctrl+C trong cửa sổ lệnh. Dữ liệu được tải về data\runs, rồi code tự xóa khỏi xe.
+Nếu rớt mạng hoặc lỡ đóng cửa sổ, chạy xoa_code.bat IP để dọn nốt.
+
+TỐC ĐỘ
+Chỉnh ngay trên trang, cả khi xe đang chạy. Bấm An toàn, Nhanh hoặc Rất nhanh, rồi kéo từng thanh nếu cần:
+  Tối đa                  Tốc độ cao nhất trên đoạn trống.
+  Qua khe hẹp             Tốc độ khi vật cản sát hai bên.
+  Nhanh dần khi thoáng    Mỗi 10 cm trống thêm thì được nhanh thêm bao nhiêu.
+  Vào cua gấp             Tốc độ ở khúc cua gấp nhất. Xe trượt hoặc văng đuôi thì giảm.
+  Tăng tốc, Phanh, Lùi    Phanh để cao thì xe chạy nhanh hơn nhưng phanh muộn hơn.
+Ưng ý thì bấm "Nhớ cho xe này". Lần đầu nên chạy An toàn trước. Xe mới (chưa có hồ sơ trong cars\) đi chậm (tối đa 0,25 m/s) cho tới khi qua khúc cua đầu tiên. Xe chưa đoán được hướng đi của vật di động, có vật di động thì mức nào cũng có thể va.
+
+BẢN ĐỒ VÀ VẬT CẢN
+Xe chỉ tránh vật cản mà lidar đang thấy. Dời vật cản đi thì khoảng 1 giây sau xe đi qua được chỗ đó.
+Mỗi lần bấm Chạy, bản đồ vẽ lại từ đầu; bản đồ cũ được lưu thành file.
+Bị chặn cả trước, trái, phải: xe tự tiến lùi để quay đầu.
+Trên bản đồ: lăn chuột để phóng to, giữ chuột kéo để dời, bấm hai mép vật cản để đo khe.
+Trước khi bấm Chạy để xe đứng yên 2 giây để đo độ lệch con quay.
+
+PIN VÀ MẤT KẾT NỐI
+Góc trên của trang hiện điện áp pin: đầy là 12,6 V, dưới 10,8 V là cần sạc, dưới 10,2 V xe không cho chạy.
+Mất mạng ngắn: xe đứng chờ, nối lại được trong 1 phút thì tự đi tiếp.
+Xe sập nguồn: cửa sổ lệnh báo "XE VUA KHOI DONG LAI", tự chạy lại khi xe lên. Bấm Chạy để đi tiếp (bản đồ vẽ lại từ đầu).
+
+LẦN ĐẦU TRÊN MỘT XE
+1. Kê bánh lên khỏi mặt đất, bấm Chạy, xem bánh quay tới và lái đúng hướng.
+2. Đặt xe chỗ trống khoảng 20 cm cả bốn phía. Bấm Chạy: xe nhích khoảng 10 cm để tự nhận hướng lắp lidar,
+   rồi mới bắt đầu lái. Chỗ hẹp quá thì so bản đồ với thực tế rồi bấm "Bản đồ đúng hướng". Kết quả được nhớ trong cars\<tên xe>.json, lần sau không phải làm lại.
+3. Đo kích thước xe và sửa trong lidar_drive\config.json: wheelbase_m, half_width_m, front_m, rear_m, lidar_x_m.
+
+Nếu hiện "Chương trình khác đang giữ cổng lidar": có người đang dùng xe. Chỉ gõ TAT khi chắc là tắt được.

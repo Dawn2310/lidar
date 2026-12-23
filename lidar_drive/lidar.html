@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lái bằng lidar</title>
+<style>
+  :root { color-scheme: dark; --bg: #0e1116; --panel: #161b22; --line: #2b323c; --text: #e8edf2; --muted: #9aa4b1;
+          --ok: #3fb950; --bad: #f85149; --point: #58a6ff; font-family: "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 1400px; margin: 0 auto; padding: 16px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+  h1 { font-size: 1.25rem; margin: 0 auto 0 0; }
+  .badge { padding: 4px 10px; border-radius: 999px; font-size: .88rem; border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .badge[hidden] { display: none; }
+  .badge.ok { color: var(--ok); } .badge.bad { color: var(--bad); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  canvas { width: 100%; height: min(72vh, 760px); display: block; background: #07090c; border-radius: 8px; }
+  button { font: inherit; font-weight: 600; width: 100%; padding: 14px; border-radius: 10px; border: 1px solid var(--line); background: #21262d; color: var(--text); cursor: pointer; }
+  button[hidden] { display: none; }
+  button:disabled { opacity: .45; cursor: default; }
+  #go { background: #1f7a35; } #stop { background: #b3261e; font-size: 1.15rem; padding: 18px; }
+  .stack { display: grid; gap: 10px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .two button { padding: 10px; font-weight: 500; }
+  #say { min-height: 3.2em; padding: 10px; background: #0d1117; border-radius: 8px; }
+  #say.bad { color: var(--bad); }
+  fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 12px 12px; display: grid; gap: 10px; min-width: 0; }
+  legend { font-weight: 600; padding: 0 6px; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .modes button { padding: 9px 4px; font-size: .92rem; }
+  .modes button.on { background: #1f4f8a; border-color: var(--point); }
+  #sliders { display: grid; gap: 8px; }
+  #keep { padding: 8px; font-weight: 500; font-size: .92rem; }
+  label { display: flex; justify-content: space-between; color: var(--muted); font-size: .9rem; }
+  input[type=range] { width: 100%; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; margin: 0; font-size: .92rem; }
+  dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .legend { margin-top: 10px; color: var(--muted); font-size: .85rem; }
+  #gap { margin: 8px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; } #gap.ok { color: #3fb950; } #gap.bad { color: #f85149; }
+  #map { cursor: crosshair; touch-action: none; }
+  #map.drag { cursor: grabbing; }
+  .mapbox { position: relative; }
+  .zoom { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+  .zoom button { white-space: nowrap; width: auto; margin: 0; padding: 6px 11px; font-size: .9rem; background: rgba(33, 38, 45, .9); }
+  .zoom button.on { background: #1f4f8a; border-color: var(--point); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; }
+  :focus-visible { outline: 2px solid var(--point); outline-offset: 2px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } canvas { height: 56vh; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Lái bằng lidar</h1>
+    <span class="badge" id="b-link">Đang kết nối…</span>
+    <span class="badge" id="b-lidar">Lidar</span>
+    <span class="badge" id="b-odom">Khung xe</span>
+    <span class="badge" id="b-volt" hidden>Pin</span>
+  </header>
+  <div class="grid">
+    <section class="card">
+      <div class="mapbox">
+        <canvas id="map" aria-label="Bản đồ xe tự dựng"></canvas>
+        <div class="zoom">
+          <button id="z-in" title="Phóng to" aria-label="Phóng to">+</button>
+          <button id="z-out" title="Thu nhỏ" aria-label="Thu nhỏ">−</button>
+          <button id="z-car" title="Giữ xe ở giữa khung">Theo xe</button>
+          <button id="z-all" title="Xem cả bản đồ">Toàn bộ</button>
+        </div>
+      </div>
+      <div class="legend"><i style="background:#58a6ff"></i>Điểm lidar mới nhất<i style="background:#3fb950"></i>Đường định đi<i style="background:#8b6f2a"></i>Đường đã đi<i style="background:#e8edf2"></i>Tường, vật cản trên bản đồ<i style="background:#1a3e2c"></i>Đường đi được<i style="background:#692026"></i>Ngõ cụt (vào phải quay đầu)</div>
+      <p id="gap">Lăn chuột để phóng to, thu nhỏ; giữ chuột kéo để dời bản đồ. Đo khe: bấm vào hai mép vật cản.</p>
+    </section>
+    <section class="card stack">
+      <button id="stop">DỪNG (phím cách)</button>
+      <button id="go">Chạy</button>
+      <div id="say" role="status"></div>
+      <button id="trust" hidden>Bản đồ đúng hướng</button>
+      <fieldset>
+        <legend>Bảng tốc độ</legend>
+        <div class="modes" id="modes"></div>
+        <div id="sliders"></div>
+        <button id="keep">Nhớ cho xe này</button>
+      </fieldset>
+      <div class="two"><button id="save">Lưu bản đồ</button><button id="reset">Vẽ lại từ đầu</button></div>
+      <dl>
+        <dt>Tốc độ đo được</dt><dd id="v">—</dd>
+        <dt>Đã đi</dt><dd id="dist">—</dd>
+        <dt>Đường trống phía trước</dt><dd id="free">—</dd>
+        <dt>Khe hở quanh xe</dt><dd id="clear">—</dd>
+        <dt>Vòng quét khớp bản đồ</dt><dd id="score">—</dd>
+        <dt>Độ lái thật / lệnh</dt><dd id="gain">—</dd>
+        <dt>Thời gian tính (bản đồ / lái)</dt><dd id="ms">—</dd>
+      </dl>
+    </section>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = (v, d) => v == null ? '—' : v.toLocaleString('vi-VN', {minimumFractionDigits: d, maximumFractionDigits: d});
+  const LOST_MS = 2500;
+  let s = null, last = performance.now(), map = null, mapSeq = -1, mine = false, note = null, panel = null, view = null, ends = [];
+  let look = {mode: 'all', z: 1, x: 0, y: 0};   // mode: all = fit the map, car = follow the car, free = moved by hand
+
+  async function get(url, limit, options) {
+    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), limit);
+    try { return await fetch(url, Object.assign({cache: 'no-store', signal: abort.signal}, options)); }
+    finally { clearTimeout(timer); }
+  }
+  function say(text, bad) { note = {text, bad, until: performance.now() + 6000}; show(); }
+  async function post(path, body) {
+    try {
+      const r = await get(path, 5000, {method: 'POST', headers: {'X-Car': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+      const j = await r.json();
+      if (j.error) say(j.error, true);
+      return j;
+    } catch (e) { say('Không gửi được lệnh tới xe.', true); return {error: 'net'}; }
+  }
+
+  async function stop() {
+    mine = false;                       // even if the request is lost, the car stops by itself
+    for (let i = 0; i < 4; i++) { if (!(await post('/api/stop')).error) return; }
+  }
+  $('stop').onclick = stop;
+  $('go').onclick = async () => { mine = true; if ((await post('/api/start')).error) mine = false; };
+  $('save').onclick = async () => { const j = await post('/api/save'); if (j.file) say('Đã lưu trên xe: ' + j.file); };
+  $('trust').onclick = () => { if (confirm('So bản đồ với thực tế: tường và thùng có nằm đúng phía trước, sau, trái, phải của mũi xe vàng không? Xác nhận sai thì xe sẽ né ngược phía.')) post('/api/trust'); };
+  $('reset').onclick = () => { if (confirm('Xóa bản đồ hiện tại và vẽ lại từ đầu?')) post('/api/reset'); };
+
+  // Speed panel: [setting, name, step, how to show the value].
+  const speed = v => fmt(v, 2) + ' m/s', accel = v => fmt(v, 1) + ' m/s²';
+  const SLIDERS = [
+    ['v_max', 'Tối đa', 0.05, speed],
+    ['v_tight', 'Qua khe hẹp', 0.01, speed],
+    ['v_per_gap', 'Nhanh dần khi thoáng', 0.1, v => '+' + fmt(v * 0.1, 2) + ' mỗi 10 cm'],
+    // Shown as the speed in the tightest turn the car can make (radius 0.33 m).
+    ['a_lat', 'Vào cua gấp', 0.1, v => speed(Math.sqrt(v * 0.33))],
+    ['a_accel', 'Tăng tốc', 0.1, accel],
+    ['a_brake', 'Phanh', 0.1, accel],
+    ['v_reverse', 'Lùi', 0.01, speed]];
+  const held = {};                      // sliders being moved: do not overwrite them
+  async function buildPanel() {
+    try { panel = await (await get('/api/panel', 5000)).json(); } catch (e) { setTimeout(buildPanel, 1000); return; }
+    for (const [name, values] of panel.modes) {
+      const b = document.createElement('button');
+      b.textContent = name; b.onclick = () => post('/api/drive', values); b.values = values;
+      $('modes').append(b);
+    }
+    for (const [key, name, step, show] of SLIDERS) {
+      const box = document.createElement('div'), label = document.createElement('label'), out = document.createElement('span'), input = document.createElement('input');
+      Object.assign(input, {type: 'range', id: 's-' + key, min: panel.limits[key][0], max: panel.limits[key][1], step});
+      label.htmlFor = input.id; label.append(name + ' ', out); box.append(label, input); $('sliders').append(box);
+      input.refresh = v => { input.value = v; out.textContent = show(v); };
+      input.oninput = () => { held[key] = true; out.textContent = show(+input.value); };
+      input.onchange = async () => { await post('/api/drive', {[key]: +input.value}); setTimeout(() => { held[key] = false; }, 400); };
+    }
+  }
+  $('keep').onclick = async () => { if (!(await post('/api/keep')).error) say('Đã nhớ bảng tốc độ này cho xe. Lần sau tự dùng lại.'); };
+  buildPanel();
+  document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) stop(); } });
+  // Space must never press a focused button.
+  document.addEventListener('keyup', e => { if (e.code === 'Space') e.preventDefault(); });
+
+  function badge(id, ok, text) { $(id).textContent = text; $(id).className = 'badge ' + (ok ? 'ok' : 'bad'); }
+  function show() {
+    const online = performance.now() - last < LOST_MS;
+    badge('b-link', online, online ? 'Đã kết nối xe' : 'Mất kết nối xe');
+    if (!s) return;
+    const lidar = online && s.scan_age !== null && s.scan_age < 0.6, odom = online && s.odom_age !== null && s.odom_age < 0.5;
+    badge('b-lidar', lidar, lidar ? 'Lidar ' + fmt(s.hz, 1) + ' vòng/giây' : 'Lidar mất dữ liệu');
+    badge('b-odom', odom, odom ? 'Khung xe sẵn sàng' : 'Khung xe chưa chạy');
+    $('go').disabled = !online || (s.running && mine) || s.lidar_only;
+    $('go').textContent = s.running ? (mine ? 'Đang chạy' : 'Tiếp tục') : s.lidar_only ? 'Chế độ chỉ xem' : 'Chạy';
+    $('trust').hidden = s.yaw_known || s.running || s.lidar_only;
+    const MODE = {DRIVE: 'Đang đi', REVERSE: 'Đang lùi', HOLD: 'Đang chờ', IDLE: 'Đứng yên'};
+    let text = MODE[s.mode] + (s.reason ? ': ' + s.reason : ''), bad = s.mode === 'HOLD';
+    if (!online) {
+      text = 'Mất kết nối, đang nối lại. Xe đứng chờ và tự đi tiếp khi nối lại được trong 1 phút.'; bad = true;
+      if (s.volts_low && s.volts_low < 10.8) text += ' Pin lần cuối chỉ ' + fmt(s.volts_low, 1) + ' V: có thể xe đã sập nguồn.';
+    }
+    else if (note && performance.now() < note.until) { text = note.text; bad = note.bad; }
+    $('say').textContent = text; $('say').className = bad ? 'bad' : '';
+    if (panel) {
+      for (const [key] of SLIDERS) if (!held[key]) $('s-' + key).refresh(s.drive[key]);
+      for (const b of $('modes').children) b.className = Object.entries(b.values).every(([k, v]) => Math.abs(v - s.drive[k]) < 1e-6) ? 'on' : '';
+    }
+    $('b-volt').hidden = s.volts == null;
+    if (s.volts != null) badge('b-volt', s.volts_low == null || s.volts_low > 10.8, 'Pin ' + fmt(s.volts, 1) + ' V' + (s.volts < 10.8 ? ', cần sạc' : s.volts_low < 10.8 ? ', sụt còn ' + fmt(s.volts_low, 1) + ' V' : ''));
+    $('v').textContent = fmt(s.v, 2) + ' m/s'; $('dist').textContent = fmt(s.dist, 1) + ' m';
+    $('free').textContent = s.free == null ? '—' : (s.free >= 1.79 ? '> ' : '') + fmt(s.free, 2) + ' m';
+    $('clear').textContent = s.clear == null ? '—' : fmt(100 * s.clear, 0) + ' cm';
+    $('score').textContent = s.score == null ? '—' : fmt(100 * s.score, 0) + '%';
+    $('gain').textContent = fmt(s.gain, 2); $('ms').textContent = s.slam_ms + ' / ' + s.step_ms + ' ms';
+  }
+
+  function draw() {
+    const c = $('map'), k = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
+    const g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
+    if (!s) return;
+    let box = [s.pose[0] - 1.5, s.pose[1] - 1.5, s.pose[0] + 1.5, s.pose[1] + 1.5];
+    if (map) box = [Math.min(box[0], map.x), Math.min(box[1], map.y), Math.max(box[2], map.x + map.w), Math.max(box[3], map.y + map.h)];
+    const fit = Math.min((w - 24) / (box[2] - box[0]), (h - 24) / (box[3] - box[1]));
+    if (look.mode === 'all') look = {mode: 'all', z: fit, x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2};
+    if (look.mode === 'car') { look.x = s.pose[0]; look.y = s.pose[1]; }
+    const z = look.z, ox = w / 2 - z * look.x, oy = h / 2 + z * look.y;
+    $('z-all').className = look.mode === 'all' ? 'on' : ''; $('z-car').className = look.mode === 'car' ? 'on' : '';
+    const X = x => ox + z * x, Y = y => oy - z * y;
+    view = {ox, oy, z};
+    if (map) { g.imageSmoothingEnabled = false; g.drawImage(map.image, X(map.x), Y(map.y + map.h), map.w * z, map.h * z); }
+    const line = (pts, color, width) => {
+      if (!pts || pts.length < 2) return;
+      g.strokeStyle = color; g.lineWidth = width; g.beginPath();
+      pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke();
+    };
+    line(s.trail, '#8b6f2a', 2);
+    g.fillStyle = '#58a6ff';
+    for (const p of s.points || []) g.fillRect(X(p[0]) - 1.5, Y(p[1]) - 1.5, 3, 3);
+    line(s.path, '#3fb950', 3);
+    if (ends.length) {
+      line(ends, '#ff7bd5', 2);
+      g.fillStyle = '#ff7bd5';
+      for (const p of ends) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 4, 0, 7); g.fill(); }
+    }
+    const [front, rear, half] = s.car, [x, y, th] = s.pose, cs = Math.cos(th), sn = Math.sin(th);
+    const at = (u, v) => [X(x + cs * u - sn * v), Y(y + sn * u + cs * v)];
+    g.fillStyle = '#f0b429'; g.beginPath();
+    for (const p of [at(-rear, half), at(front - 0.06, half), at(front, 0), at(front - 0.06, -half), at(-rear, -half)]) g.lineTo(...p);
+    g.fill();
+    g.strokeStyle = g.fillStyle = '#9aa4b1'; g.lineWidth = 2;
+    const unit = [5, 2, 1, 0.5, 0.2, 0.1].find(u => u * z < 160) || 0.1;
+    g.beginPath(); g.moveTo(14, h - 14); g.lineTo(14 + unit * z, h - 14); g.stroke(); g.font = '12px sans-serif';
+    g.fillText(unit >= 1 ? unit + ' m' : 100 * unit + ' cm', 14, h - 20);
+  }
+
+  // Width between two clicked points; a click near a lidar echo takes that echo.
+  function measure(e) {
+    if (!view || !s) return;
+    let p = [(e.offsetX - view.ox) / view.z, (view.oy - e.offsetY) / view.z], best = 12 / view.z;
+    for (const q of s.points || []) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < best) { best = d; p = q; } }
+    ends = ends.length === 1 ? [ends[0], p] : [p];
+    const out = $('gap');
+    out.className = '';
+    if (ends.length === 1) { out.textContent = 'Bấm mép còn lại của khe. Bấm thêm lần nữa để đo khe khác.'; return; }
+    const gap = 100 * Math.hypot(ends[0][0] - ends[1][0], ends[0][1] - ends[1][1]), car = 200 * s.car[2];
+    const sure = 14, barely = 10;          // spare cm it needs, from simulated gaps
+    out.textContent = 'Khe ' + fmt(gap, 0) + ' cm, xe rộng ' + fmt(car, 0) + ' cm, dư mỗi bên ' + fmt((gap - car) / 2, 1) + ' cm: ' +
+      (gap >= car + sure ? 'lách được' : gap >= car + barely ? 'sát, xe có thể qua hoặc bỏ' : 'xe sẽ không chui vào');
+    out.className = gap >= car + sure ? 'ok' : 'bad';
+    draw();
+  }
+
+  // Map view: wheel or two fingers zoom, dragging moves, a short press measures.
+  function zoom(factor, px, py) {
+    if (!view) return;
+    const c = $('map'), w = c.clientWidth, h = c.clientHeight;
+    if (px === undefined || look.mode === 'car') { px = w / 2; py = h / 2; }
+    const z = Math.min(1500, Math.max(8, view.z * factor)), x = (px - view.ox) / view.z, y = (view.oy - py) / view.z;
+    look = {mode: look.mode === 'car' ? 'car' : 'free', z, x: x - (px - w / 2) / z, y: y + (py - h / 2) / z};
+    draw();
+  }
+  const fingers = new Map();
+  let moved = 0, spread = 0;
+  const middle = () => { const p = [...fingers.values()]; return [(p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)]; };
+  $('map').onpointerdown = e => {
+    $('map').setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, {x: e.offsetX, y: e.offsetY});
+    if (fingers.size === 1) moved = 0;
+    if (fingers.size === 2) { spread = middle()[2]; moved = 99; }
+  };
+  $('map').onpointermove = e => {
+    const old = fingers.get(e.pointerId);
+    if (!old || !view) return;
+    const now = {x: e.offsetX, y: e.offsetY};
+    fingers.set(e.pointerId, now);
+    if (fingers.size === 2) { const [x, y, d] = middle(); if (spread > 0 && d > 0) zoom(d / spread, x, y); spread = d; return; }
+    moved += Math.hypot(now.x - old.x, now.y - old.y);
+    if (moved < 5) return;
+    $('map').classList.add('drag');
+    look = {mode: 'free', z: view.z, x: look.x - (now.x - old.x) / view.z, y: look.y + (now.y - old.y) / view.z};
+    draw();
+  };
+  $('map').onpointerup = $('map').onpointercancel = e => {
+    const press = fingers.delete(e.pointerId) && moved < 5 && e.type === 'pointerup';
+    $('map').classList.remove('drag');
+    if (press) measure(e);
+  };
+  $('map').addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.offsetX, e.offsetY); }, {passive: false});
+  $('z-in').onclick = () => zoom(1.4);
+  $('z-out').onclick = () => zoom(1 / 1.4);
+  $('z-all').onclick = () => { look = {mode: 'all'}; draw(); };
+  $('z-car').onclick = () => { if (!view) return; look = {mode: 'car', z: Math.max(view.z, 110), x: 0, y: 0}; draw(); };
+
+  async function pollState() {
+    const t = performance.now();
+    try {
+      const r = await get('/api/state' + (mine ? '?driver=1' : ''), 2500);
+      s = await r.json(); last = performance.now();
+      if (!s.running && last - t < 1000 && !$('go').matches(':active')) mine = mine && performance.now() - goAt < 3000;
+    } catch (e) { await new Promise(r => setTimeout(r, 200)); }
+    show(); draw();
+    setTimeout(pollState, 100);
+  }
+  let goAt = 0;
+  $('go').addEventListener('click', () => { goAt = performance.now(); });
+
+  async function pollMap() {
+    try {
+      if (s && s.map_seq !== mapSeq) {
+        const seq = s.map_seq, r = await get('/map.png', 5000);
+        if (r.ok) {
+          const [x, y, res] = r.headers.get('X-Map').split(' ').map(Number);
+          const bmp = await createImageBitmap(await r.blob());
+          // Recolour for the dark page: unknown clear, free dark blue, walls light.
+          const o = document.createElement('canvas'); o.width = bmp.width; o.height = bmp.height;
+          const g = o.getContext('2d'); g.drawImage(bmp, 0, 0);
+          const d = g.getImageData(0, 0, o.width, o.height);
+          for (let i = 0; i < d.data.length; i += 4) {
+            const v = d.data[i], rgba = v > 230 ? [28, 38, 52, 255] : v < 60 ? [232, 237, 242, 255]
+              : v > 110 && v < 130 ? [26, 62, 44, 255] : v > 140 && v < 160 ? [105, 32, 38, 255] : [0, 0, 0, 0];
+            for (let j = 0; j < 4; j++) d.data[i + j] = rgba[j];
+          }
+          g.putImageData(d, 0, 0);
+          map = {image: o, x, y, w: bmp.width * res, h: bmp.height * res}; mapSeq = seq;
+        }
+      }
+    } catch (e) { /* the next round tries again */ }
+    setTimeout(pollMap, 500);
+  }
+  window.onresize = draw;
+  setInterval(show, 500);
+  pollState(); pollMap();
+})();
+</script>
+</body>
+</html>

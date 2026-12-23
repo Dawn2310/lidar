@@ -1,6 +1,0 @@
-{
-  "comment": "Experiment: allow 1.4 m/s on straights. Load with deploy.ps1 -Config experiments/max_speed_1.4.json; the normal config stays at 1.2.",
-  "vehicle": {
-    "max_speed": 1.4
-  }
-}

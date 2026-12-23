@@ -1,11 +1,6 @@
 __pycache__/
 *.pyc
-# Per-car deploy markers (which model each car already has)
-laptop/.deployed-*.txt
-# Rebuilt by training/build_dataset.py from the original captures
-training/data/
-# Large training checkpoints; the deployed model is car/models/road.onnx
-training/runs/*/best.pt
-training/runs/*/road.onnx
-# Laptop captures for labelling
+.pytest_cache/
+# Pictures captured from the car (laptop/capture.py)
 data/
+dist/

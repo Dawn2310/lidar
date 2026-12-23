@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hiệu chỉnh ống kính</title>
+<style>
+  :root { color-scheme: dark; --bg: #0e1116; --panel: #161b22; --line: #2b323c; --text: #e8edf2; --muted: #9aa4b1;
+          --ok: #3fb950; --bad: #f85149; --accent: #58a6ff; font-family: "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 14px; }
+  h1 { font-size: 1.25rem; margin: 0 auto 0 0; }
+  a { color: var(--accent); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  img { width: 100%; aspect-ratio: 4 / 3; display: block; background: #07090c; border-radius: 8px; }
+  #hint { font-size: 1.6rem; font-weight: 700; min-height: 2.6em; margin: 12px 0 0; line-height: 1.3; }
+  #hint.bad { color: var(--bad); } #hint.ok { color: var(--ok); }
+  .bar { margin: 0 0 12px; font-size: .95rem; }
+  .bar div { display: flex; justify-content: space-between; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+  progress { width: 100%; height: 8px; accent-color: var(--ok); }
+  button { font: inherit; font-weight: 700; border-radius: 10px; border: 1px solid var(--line); padding: 12px 14px; background: #21262d; color: var(--text); cursor: pointer; width: 100%; margin-top: 8px; }
+  button.main { background: var(--ok); color: #04110a; border-color: var(--ok); }
+  button:disabled { opacity: .4; cursor: default; }
+  ol { margin: 0; padding-left: 20px; color: var(--muted); line-height: 1.55; font-size: .95rem; }
+  #result { line-height: 1.6; } #result:empty { display: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Hiệu chỉnh ống kính</h1><a href="/">Về trang xem xe</a></header>
+  <div class="grid">
+    <section class="card">
+      <img id="video" alt="Ảnh camera, ô xanh là vùng đã có đủ điểm">
+      <p id="hint">Đang kết nối…</p>
+    </section>
+    <div>
+      <section class="card">
+        <div id="bars"></div>
+        <button id="start" class="main">Bắt đầu</button>
+        <button id="compute">Tính ngay với số ảnh hiện có</button>
+        <label><input type="checkbox" id="straight" disabled> Xem ảnh đã nắn thẳng</label>
+        <p id="result"></p>
+      </section>
+      <section class="card" style="margin-top:14px">
+        <ol>
+          <li>Dán bảng lên bìa cứng hoặc mặt hộp cho thật phẳng.</li>
+          <li>Đo vạch “100 mm check” bằng thước. Nếu không đúng 100 mm, báo lại trước khi làm.</li>
+          <li>Để xe đứng yên, bấm Bắt đầu, rồi đưa bảng theo dòng chữ lớn. Mỗi chỗ giữ yên khoảng nửa giây, nghe tiếng bíp là đã chụp.</li>
+          <li>Đủ ảnh thì máy tự tính. Tránh để bảng bị loá đèn.</li>
+        </ol>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const NAMES = {views: 'Số ảnh', cells: 'Vùng ảnh đã phủ', tilt_h: 'Nghiêng trái/phải', tilt_v: 'Ngả trước/sau', near: 'Bảng ở gần', far: 'Bảng ở xa'};
+  const fmt = (v, d) => v.toLocaleString('vi-VN', {minimumFractionDigits: d, maximumFractionDigits: d});
+  let audio = null, count = null, state = null, message = '';
+
+  for (const k in NAMES) {
+    const d = document.createElement('div');
+    d.className = 'bar';
+    d.innerHTML = '<div><span>' + NAMES[k] + '</span><span id="t-' + k + '"></span></div><progress id="p-' + k + '" aria-label="' + NAMES[k] + '"></progress>';
+    $('bars').append(d);
+  }
+
+  function beep(f, s) {
+    if (!audio) return;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = f; g.gain.value = 0.2;
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + s);
+  }
+
+  async function post(path) {
+    message = '';
+    try {
+      const r = await fetch(path, {method: 'POST'}), d = await r.json();
+      if (d.error) message = d.error;
+    } catch (e) { message = 'Mất kết nối xe, thử lại.'; }
+  }
+
+  function render() {
+    const s = state;
+    for (const k in NAMES) {
+      $('t-' + k).textContent = Math.min(s.have[k], s.need[k]) + ' / ' + s.need[k];
+      $('p-' + k).max = s.need[k]; $('p-' + k).value = s.have[k];
+    }
+    $('start').textContent = s.running ? 'Dừng' : s.result || s.have.views ? 'Làm lại từ đầu' : 'Bắt đầu';
+    $('start').disabled = s.computing;
+    $('compute').disabled = s.computing || s.have.views < 15;
+    $('straight').disabled = !s.result;
+    const bad = message || s.error;
+    $('hint').textContent = bad || (s.computing ? 'Đang tính…' : s.running ? s.hint : s.result ? 'Đã có kết quả hiệu chỉnh.' : 'Bấm Bắt đầu khi đã sẵn sàng.');
+    $('hint').className = bad ? 'bad' : s.result && !s.running ? 'ok' : '';
+    const r = s.result;
+    $('result').textContent = !r ? '' : 'Sai số ' + fmt(r.rms_px, 2) + ' px' +
+      (r.held_out_px === null ? '' : ', trên ảnh không dùng để tính ' + fmt(r.held_out_px, 2) + ' px') +
+      '. Dùng ' + r.views_used + ' ảnh, bỏ ' + r.views_dropped + '. Lúc ' + r.created + '.';
+  }
+
+  async function poll() {
+    try {
+      const s = await (await fetch('/calib/state', {cache: 'no-store'})).json();
+      if (count !== null && s.have.views > count) beep(880, 0.12);
+      if (state && !state.result && s.result) beep(1320, 0.6);
+      count = s.have.views; state = s; render();
+    } catch (e) { $('hint').textContent = 'Mất kết nối xe, đang thử lại…'; $('hint').className = 'bad'; }
+    setTimeout(poll, 200);
+  }
+
+  let seq = '', shown = null;
+  async function picture() {
+    let wait = 0;
+    try {
+      const r = await fetch('/calib/frame.jpg?seq=' + seq + ($('straight').checked ? '&straight=1' : ''), {cache: 'no-store'});
+      if (r.ok) {
+        seq = r.headers.get('X-Seq');
+        const old = shown;
+        shown = URL.createObjectURL(await r.blob());
+        $('video').src = shown;
+        if (old) URL.revokeObjectURL(old);
+      } else wait = 500;
+    } catch (e) { wait = 500; seq = ''; }
+    setTimeout(picture, wait);
+  }
+
+  $('start').onclick = () => {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (state && state.running) post('/calib/stop');
+    else if (!state || !(state.result || state.have.views) || confirm('Xoá tiến độ hiện tại và chụp lại từ đầu?')) { $('straight').checked = false; post('/calib/start'); }
+  };
+  $('compute').onclick = () => post('/calib/compute');
+  poll();
+  picture();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+{
+  "car": {
+    "wheelbase_m": 0.20,
+    "max_steer_rad": 0.55,
+    "steer_gain": 1.0,
+    "half_width_m": 0.095,
+    "front_m": 0.28,
+    "rear_m": 0.06,
+    "lidar_x_m": 0.10,
+    "lidar_yaw_deg": 180.0,
+    "lidar_clockwise": true
+  },
+  "drive": {
+    "v_max": 0.60,
+    "v_min": 0.14,
+    "v_reverse": 0.20,
+    "v_tight": 0.20,
+    "v_per_gap": 3.0,
+    "a_lat": 1.4,
+    "a_brake": 0.8,
+    "a_accel": 1.0,
+    "margin_m": 0.03,
+    "comfort_m": 0.12,
+    "stop_gap_m": 0.10,
+    "delay_s": 0.15,
+    "scan_timeout_s": 0.45,
+    "odom_timeout_s": 0.40,
+    "rate_hz": 20
+  },
+  "map": {
+    "resolution_m": 0.04,
+    "size_m": 20.0,
+    "max_range_m": 8.0
+  },
+  "server": {"port": 8092, "deadman_s": 3.0}
+}

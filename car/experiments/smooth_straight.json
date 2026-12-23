@@ -1,6 +1,0 @@
-{
-  "comment": "Experiment: brake for a bend only when two consecutive speed plans agree, so a one-off wobble in the traced line on a straight does not cause a slow-down. Simulation: about 30% fewer spurious slow-downs, similar safety. Load with deploy.ps1 -Config experiments/smooth_straight.json.",
-  "control": {
-    "plan_debounce": true
-  }
-}

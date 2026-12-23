@@ -42,4 +42,4 @@ Write-Host "4/4  Cai va build tren xe $To (nhap mat khau xe $To). Mat vai phut."
 & ssh.exe -tt -o ConnectTimeout=6 "$User@$To" $build
 if ($LASTEXITCODE -ne 0) { throw "Build driver tren xe $To that bai. Gui noi dung o tren cho Claude." }
 Remove-Item -LiteralPath $local -ErrorAction SilentlyContinue
-Write-Host "Xong. Chay xe $To bang deploy.ps1 -Jetson $To -Camera csi"
+Write-Host "Xong. Chay xe ${To}: lai_lidar.bat $To"
