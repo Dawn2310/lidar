@@ -23,6 +23,20 @@ from planner import Explorer, HeadingField, LocalPlanner  # noqa: E402
 from slam import GridSlam, between, compose, transform  # noqa: E402
 
 V_UNPROVEN = 0.25      # m/s
+# A lidar that keeps sending turns without echoes is broken, not looking at an
+# empty room: such a turn is dropped (the car stops on "Mất lidar" as if it had
+# none), and after a broken stretch GOOD_RUN good turns are needed again.
+# A turn that only misses part of its echoes (something right at the lidar
+# hides a sector) is still used: its other points are right, and the map keeps
+# what earlier turns saw there.
+MIN_ECHOES = 10        # fewer echoes than this in a turn: broken
+GOOD_RUN = 3
+# Going forward and back without getting anywhere: within LOOP_WINDOW_S the
+# wheels covered LOOP_TRAVEL_M, the car changed direction LOOP_FLIPS times, yet
+# it never left a circle of LOOP_RADIUS_M. Then the way it keeps trying is shut
+# for LOOP_SHUT_S; the third time within LOOP_FORGET_S the car stops.
+LOOP_WINDOW_S, LOOP_TRAVEL_M, LOOP_FLIPS, LOOP_RADIUS_M = 12.0, 1.2, 3, 0.30
+LOOP_SHUT_S, LOOP_GIVE_UP, LOOP_FORGET_S = 60.0, 3, 90.0
 
 
 class Output(object):
@@ -46,6 +60,7 @@ class LidarDriver(object):
         self.gain = self.car.get("steer_gain", 1.0)
         self.curv_cmd = self.curv_lag = 0.0    # commanded tyre curvature, and after the servo lag
         self.scan_time = self.odom_time = None
+        self.good_run, self.scan_fault = 0, None
         self.prev_ranges = None
         self.fix = None                        # (map pose, odometry pose) of the last scan
         self.want_reset = False
@@ -81,6 +96,9 @@ class LidarDriver(object):
         self.nudge = None                      # {"slam", "odom", ...} while checking the lidar direction
         self.against = 0.0                     # seconds spent turning against the steering
         self.backed_at, self.tries = None, 0   # where the car last backed out, how often there
+        self.track = deque()                   # (t, wheel distance, x, y) every 0.25 s while driving
+        self.flips, self.gear = deque(), 0     # times the car changed direction, last direction
+        self.traps = getattr(self, "traps", [])
 
     def start(self):
         with self.lock:
@@ -218,9 +236,28 @@ class LidarDriver(object):
         moving = self.distance - self.nudge["from"] < 0.11          # then stand until the scans catch up
         return Output(self.drive["v_min"] if moving else 0.0, 0.0, "DRIVE", "Nhích lên để kiểm tra hướng lidar")
 
+    def scan_health(self, ranges, range_min, range_max, t_end):
+        """True if this turn can be used; else the reason is kept in scan_fault."""
+        r = np.asarray(ranges, float)
+        n = int(np.count_nonzero(np.isfinite(r) & (r > range_min) & (r < range_max)))
+        if self.scan_time is not None and t_end <= self.scan_time:
+            why = "Thời gian lidar không tăng"
+        elif n < MIN_ECHOES:
+            why = "Lidar chỉ có %d điểm đo" % n
+        else:
+            self.good_run += 1
+            if self.scan_fault is not None and self.good_run < GOOD_RUN:
+                return False                    # just back: wait for a few good turns
+            self.scan_fault = None
+            return True
+        self.scan_fault, self.good_run = why, 0
+        return False
+
     def on_scan(self, t_start, t_end, ranges, angle_min, angle_inc, range_min=0.15, range_max=12.0):
         with self.lock:
             if self.odom_time is None:
+                return
+            if not self.scan_health(ranges, range_min, range_max, t_end):
                 return
             world, other, before, pose = self.place_scan(t_start, t_end, np.asarray(ranges, float), angle_min,
                                                          angle_inc, range_min, range_max)
@@ -288,6 +325,7 @@ class LidarDriver(object):
             if abs(self.gain - self.local.gain) > 0.03:
                 self.local.set_gain(self.gain)
             out = self._step(t)
+            self._watch_loop(t, out.speed)
             self.curv_cmd = math.tan(out.steer) / self.car["wheelbase_m"]
             return out
 
@@ -309,7 +347,7 @@ class LidarDriver(object):
         if self.odom_time is None or t - self.odom_time > cfg["odom_timeout_s"]:
             fault = "Mất odometry"
         elif self.scan_time is None or t - self.scan_time > cfg["scan_timeout_s"]:
-            fault = "Mất lidar"
+            fault = self.scan_fault or "Mất lidar"
         if fault:
             self.plan = None
             return self._hold(fault, "HOLD" if self.running else "IDLE")
@@ -447,6 +485,43 @@ class LidarDriver(object):
         self.v_cmd = min(self.drive["v_reverse"], self.v_cmd + self.drive["a_accel"] * dt)
         return Output(gear * max(self.v_cmd, self.drive["v_min"]), self.steer_of(self.kappa_cmd),
                       "DRIVE" if gear > 0 else "REVERSE", b["name"])
+
+    def _watch_loop(self, t, speed):
+        """Forward, back, forward, back on the same spot: shut that way."""
+        if not self.running or self.waiting:
+            self.track.clear()
+            self.flips.clear()
+            return
+        gear = 1 if speed > 0.02 else (-1 if speed < -0.02 else 0)
+        if gear:
+            if self.gear and gear != self.gear:
+                self.flips.append(t)
+            self.gear = gear
+        if not self.track or t - self.track[-1][0] >= 0.25:
+            pose = self.tracker.pose_at(t)
+            self.track.append((t, self.distance, pose[0], pose[1]))
+        while self.track and t - self.track[0][0] > LOOP_WINDOW_S:
+            self.track.popleft()
+        while self.flips and t - self.flips[0] > LOOP_WINDOW_S:
+            self.flips.popleft()
+        if (len(self.flips) < LOOP_FLIPS or t - self.track[0][0] < 0.8 * LOOP_WINDOW_S
+                or self.track[-1][1] - self.track[0][1] < LOOP_TRAVEL_M):
+            return
+        xy = np.array([(x, y) for _, _, x, y in self.track])
+        if np.hypot(*(xy - xy.mean(axis=0)).T).max() > LOOP_RADIUS_M:
+            return
+        self.traps = [x for x in self.traps if t - x < LOOP_FORGET_S] + [t]
+        self.track.clear()
+        self.flips.clear()
+        if len(self.traps) >= LOOP_GIVE_UP:
+            self.notes.append("Xe tiến lùi mãi ở một chỗ, đã thử %d lần: dừng." % len(self.traps))
+            self.stop("Tiến lùi mãi ở một chỗ, không tìm được đường thoát")
+            return
+        self.notes.append("Xe tiến lùi mãi ở một chỗ: chặn hướng này %.0f s, tìm đường khác." % LOOP_SHUT_S)
+        self._close_off(t, self.tracker.pose_at(t), LOOP_SHUT_S)
+        self.backing = self.search = None
+        self.tries = 0
+        self.pause_until = t + 0.3
 
     def _watch_stuck(self, t, pose):
         """Wheels driven but the car does not move: it touches something the

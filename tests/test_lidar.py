@@ -101,6 +101,59 @@ def test_moves_only_after_start_and_stops_on_lost_sensors():
     assert f.go(0.1).speed == 0
 
 
+def test_turns_without_echoes_stop_the_car_like_a_lost_lidar():
+    """The lidar keeps sending turns at the normal rate, but every one is empty
+    ("inf"): a broken lidar, not an empty room. Never drive on such turns."""
+    f = Feed()
+    f.go(1.0)
+    f.d.start()
+    assert f.go(0.5).speed > 0
+    good = f.ranges
+    f.ranges = np.full(720, np.inf)
+    out = f.go(0.6)
+    assert out.speed == 0 and "điểm đo" in out.reason
+    f.ranges = np.where(np.arange(720) < 5, good, np.inf)            # five echoes left
+    assert f.go(0.6).speed == 0
+    f.ranges = good                                                 # working again
+    f.go(0.2)
+    assert f.go(0.5).speed > 0
+    # Something right at the lidar hides half the view: the other half is still right.
+    before = f.d.scan_time
+    f.ranges = np.where(np.arange(720) < 360, good, np.inf)
+    f.go(0.3)
+    assert f.d.scan_fault is None and f.d.scan_time > before
+
+
+def _rock(d, pose_at, seconds):
+    """Forward 2 s, back 2 s, ... as the driver commands, with the car at pose_at(t)."""
+    d.tracker.pose_at = pose_at
+    shut = []
+    d._close_off = lambda t, pose, s: shut.append(s)
+    t = 0.0
+    while t < seconds and d.running:
+        t += 0.05
+        speed = 0.3 if int(t / 2) % 2 == 0 else -0.3
+        d.distance += abs(speed) * 0.05
+        d._watch_loop(t, speed)
+    return shut
+
+
+def test_forward_and_back_on_one_spot_shuts_that_way_then_gives_up():
+    f = Feed()
+    f.go(1.0)
+    f.d.start()
+    shut = _rock(f.d, lambda t: (0.05 * math.sin(t), 0.0, 0.0), 40)
+    assert shut == [driver.LOOP_SHUT_S] * (driver.LOOP_GIVE_UP - 1)
+    assert not f.d.running and "Tiến lùi" in f.d.reason
+
+
+def test_forward_and_back_while_getting_somewhere_is_left_alone():
+    f = Feed()
+    f.go(1.0)
+    f.d.start()
+    assert _rock(f.d, lambda t: (0.1 * t, 0.0, 0.0), 40) == [] and f.d.running
+
+
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_stops_when_it_turns_against_the_steering(seed):
     r = run("--world", "boxes", "--seed", seed, "--time", 30, "--steer-gain", -0.95)
@@ -205,6 +258,16 @@ def test_waiting_car_stands_still_and_goes_on():
         speeds.append(d.step(t).speed)
     assert speeds[39] > 0 and speeds[81] > 0
     assert d.running and not any(speeds[40:80])
+
+
+def test_log_names_the_code_version(tmp_path):
+    import gzip
+    rec = node.Recorder(str(tmp_path / "run"))
+    rec.open({"a": 1})
+    rec.close()
+    with gzip.open(str(tmp_path / "run" / "log.jsonl.gz"), "rt", encoding="utf-8") as f:
+        first = json.loads(f.readline())
+    assert first["k"] == "config" and first["code"] == node.code_version() and len(first["code"]) == 12
 
 
 def test_speed_panel_limits(tmp_path):

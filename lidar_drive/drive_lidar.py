@@ -10,6 +10,7 @@ from __future__ import division, print_function
 
 import argparse
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -40,10 +41,36 @@ MODES = [
     ("Rất nhanh", {"v_max": 0.80, "v_tight": 0.25, "v_per_gap": 5.0, "a_lat": 2.0, "a_accel": 1.5, "a_brake": 1.2, "v_reverse": 0.22}),
 ]
 GIVE_UP_S = 60.0        # the car waits this long for a page that went silent
+# The program files laptop/run.ps1 sends (flat, into /tmp on the car); start
+# scripts are left out because run.ps1 rewrites their line ends on the car.
+CODE_FILES = ("ros_io.py", "lidar_a1.py", "slam.py", "planner.py", "driver.py", "drive_lidar.py", "motion.py",
+              "lidar.html")
+_code = []
+
+
+def code_version():
+    """sha1 (12 hex digits) of CODE_FILES: the same in the car's /tmp folder and
+    on the laptop (lidar_drive + common), so a log shows which version ran."""
+    if not _code:
+        h = hashlib.sha1()
+        for name in CODE_FILES:
+            for folder in (HERE, os.path.join(HERE, "..", "common")):
+                path = os.path.join(folder, name)
+                if os.path.isfile(path):
+                    with open(path, "rb") as f:
+                        h.update(name.encode("utf-8") + b"\0" + f.read() + b"\0")
+                    break
+            else:
+                h.update(name.encode("utf-8") + b"\0-\0")
+        _code.append(h.hexdigest()[:12])
+    return _code[0]
 
 
 def log(message):
-    print(time.strftime("[%H:%M:%S] ") + message, flush=True)
+    try:
+        print(time.strftime("[%H:%M:%S] ") + message, flush=True)
+    except (OSError, ValueError):       # the terminal is gone (Wi-Fi lost): never let that stop a thread
+        pass
 
 
 def yaw_of(q):
@@ -61,7 +88,7 @@ class Recorder(object):
             os.makedirs(self.folder)
         with self.lock:
             self.file = gzip.open(os.path.join(self.folder, "log.jsonl.gz"), "at", compresslevel=1, encoding="utf-8")
-        self.add("config", config=config)
+        self.add("config", config=config, code=code_version())
 
     def add(self, kind, **values):
         with self.lock:
@@ -339,7 +366,20 @@ class Car(object):
         if d.scan_time is None or now - d.scan_time > 0.6:
             return "Chưa có dữ liệu lidar."
         if self.recorder.file is None:
-            self.recorder.open(self.config)
+            # The rules want a log of every run: no log, no run.
+            try:
+                where = self.recorder.folder
+                while where and not os.path.isdir(where):
+                    where = os.path.dirname(where)
+                st = os.statvfs(where or "/")
+                if st.f_bavail * st.f_frsize < 200e6:
+                    return "Thẻ nhớ còn dưới 200 MB, không đủ chỗ ghi log. Xóa bớt dữ liệu cũ."
+            except (AttributeError, OSError):
+                pass
+            try:
+                self.recorder.open(self.config)
+            except (IOError, OSError) as exc:
+                return "Không ghi được log (%s), nên không cho chạy." % exc
         self.page_at = now
         # Every run drives by what the lidar sees now. The map so far is only kept as a file.
         if d.slam.scans > 30 and d.distance > 0.5:
@@ -583,7 +623,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--lidar-only", action="store_true", help="map and preview only, never send /cmd_vel")
     p.add_argument("--config", default=os.path.join(HERE, "config.json"))
+    p.add_argument("--code", action="store_true", help="print the code version (as in the logs) and quit")
     args = p.parse_args()
+    if args.code:
+        print(code_version())
+        return
+    log("Mã code: %s" % code_version())
     with open(args.config, encoding="utf-8") as f:
         config = json.load(f)
     # What is known about this particular car (cars/<hostname>.json on the laptop).

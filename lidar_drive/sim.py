@@ -231,9 +231,13 @@ def run(args, config=None):
             _, t0, t1, r, true = pending.pop(0)
             driver.on_scan(t0, t1, r, angle_min, inc)
             # Map pose error: the map starts at the first scan's pose.
-            if driver.slam.scans == 1:
+            if driver.scan_time == t1 and driver.slam.scans == 1:
                 origin, errors = true, []
-            m = driver.slam.pose
+            if driver.fix is None:
+                continue
+            # Where the driver believes the car is: the last map fix carried on by
+            # odometry (the same as the map pose when this turn was used).
+            m = driver.map_pose(driver.tracker.pose_at(t1))
             c, s = math.cos(origin[2]), math.sin(origin[2])
             mx, my = origin[0] + c * m[0] - s * m[1], origin[1] + s * m[0] + c * m[1]
             errors.append(math.hypot(mx - true[0], my - true[1]))
@@ -281,7 +285,13 @@ def run(args, config=None):
     reach = cv2.erode(free.astype(np.uint8), np.ones((23, 23), np.uint8)) > 0
     label = cv2.connectedComponents(reach.astype(np.uint8))[1]
     reach = label == label[int(start[1] / RES), int(start[0] / RES)]
+    # Backing up: time driven backwards and how often the car changed direction.
+    period = 1.0 / config["drive"]["rate_hz"]
+    reverse_s = period * sum(1 for x in trace if x[3] < -0.02)
+    signs = [1 if x[3] > 0.02 else -1 for x in trace if abs(x[3]) > 0.02]
+    reversals = sum(1 for a, b in zip(signs, signs[1:]) if a != b)
     result = {"world": args.world, "seed": args.seed, "method": args.method, "crashes": crashes, "struck": struck,
+              "reverse_s": round(reverse_s, 1), "reversals": reversals,
               "stuck": t < args.time - 0.1, "time_s": round(t, 1),
               "distance_m": round(float(sum(math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(trace, trace[1:]))), 1),
               "covered": round(float((visited[reach] > 0).mean()), 2), "hold_s": round(hold_time, 1),
